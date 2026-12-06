@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { themeCss } from "./theme-css";
 
-const themeBoot = `(function(){try{var mode=localStorage.getItem("cangxu-appearance");var root=document.documentElement;if(mode==="dark"){root.dataset.mode="dark";}else{root.dataset.mode="light";}}catch(e){}})();`;
+const themeBoot = `(function(){try{var mode=localStorage.getItem("cangxu-appearance");var root=document.documentElement;root.dataset.mode=mode==="dark"||mode==="bloom"||mode==="light"?mode:"light";}catch(e){}})();`;
 
 export const metadata: Metadata = {
   title: "藏序",

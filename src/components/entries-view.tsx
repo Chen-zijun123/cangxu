@@ -85,7 +85,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
   }
 
   return (
-    <div>
+    <div className="flex h-full min-h-0 flex-1 flex-col">
       <SearchField
         value={query}
         onChange={(value) => {
@@ -93,7 +93,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
           setPage(0);
         }}
       />
-      <div className="mt-4 overflow-x-auto">
+      <div className="mt-4 min-h-0 flex-1 overflow-auto">
         <table className="w-full min-w-[640px] border-collapse text-sm">
           <thead className="text-left text-xs text-[var(--muted)]">
             <tr>
@@ -113,7 +113,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
                   <button
                     type="button"
                     aria-pressed={dir === "asc"}
-                    className={`rounded px-1.5 py-1 ${dir === "asc" ? "bg-[var(--ink)] text-[var(--paper)]" : "text-[var(--muted)]"}`}
+                    className={`rounded px-1.5 py-1 ${dir === "asc" ? "bg-[var(--press)] text-[var(--press-ink)]" : "text-[var(--muted)]"}`}
                     onClick={() => setDir("asc")}
                   >
                     升序
@@ -121,7 +121,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
                   <button
                     type="button"
                     aria-pressed={dir === "desc"}
-                    className={`rounded px-1.5 py-1 ${dir === "desc" ? "bg-[var(--ink)] text-[var(--paper)]" : "text-[var(--muted)]"}`}
+                    className={`rounded px-1.5 py-1 ${dir === "desc" ? "bg-[var(--press)] text-[var(--press-ink)]" : "text-[var(--muted)]"}`}
                     onClick={() => setDir("desc")}
                   >
                     降序
@@ -179,7 +179,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
         </table>
       </div>
       {rows.length === 0 && <p className="py-6 text-sm text-[var(--muted)]">{query.trim() ? "没有匹配的内容" : "没有条目。"}</p>}
-      {rows.length > 0 && <Pager page={safePage} pageCount={pageCount} onPage={setPage} />}
+      {rows.length > 0 && <div className="shrink-0"><Pager page={safePage} pageCount={pageCount} onPage={setPage} /></div>}
     </div>
   );
 }

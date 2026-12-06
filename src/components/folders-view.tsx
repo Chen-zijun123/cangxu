@@ -38,7 +38,7 @@ export function FoldersView({ library }: { library: LibrarySnapshot }) {
   const visibleFolders = folders.slice(safePage * FOLDER_PAGE, safePage * FOLDER_PAGE + FOLDER_PAGE);
 
   return (
-    <div>
+    <div className="flex h-full min-h-0 flex-1 flex-col">
     <SearchField
       value={query}
       onChange={(value) => {
@@ -47,9 +47,9 @@ export function FoldersView({ library }: { library: LibrarySnapshot }) {
       }}
     />
     {folders.length === 0 ? (
-      <p className="py-6 text-sm text-[var(--muted)]">没有匹配的内容</p>
+      <p className="mt-4 min-h-0 flex-1 py-6 text-sm text-[var(--muted)]">没有匹配的内容</p>
     ) : (
-    <ul className="mt-4 space-y-3">
+    <ul className="mt-4 min-h-0 flex-1 space-y-3 overflow-y-auto">
       {visibleFolders.map((folder) => {
         const folderNamed = includesText(folder.displayName, query) || includesText(folder.description, query);
         const items = itemsIn(library, folder.urlToken).filter(
@@ -109,7 +109,7 @@ export function FoldersView({ library }: { library: LibrarySnapshot }) {
       })}
     </ul>
     )}
-    {folders.length > 0 && <Pager page={safePage} pageCount={pageCount} onPage={setPage} />}
+    {folders.length > 0 && <div className="shrink-0"><Pager page={safePage} pageCount={pageCount} onPage={setPage} /></div>}
     </div>
   );
 }

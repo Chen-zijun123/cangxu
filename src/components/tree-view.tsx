@@ -164,8 +164,8 @@ export function TreeView({
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 24, y: 24 });
   const [full, setFull] = useState(false);
-  const [mapOpen, setMapOpen] = useState(false);
-  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(true);
+  const [outlineOpen, setOutlineOpen] = useState(true);
   const [query, setQuery] = useState("");
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
@@ -266,15 +266,9 @@ export function TreeView({
   }
 
   const mapPanel = (
-    <div className={full ? "fixed inset-0 z-50 flex flex-col bg-[var(--panel)] p-4" : ""}>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p className="text-[var(--muted)]">层级导图</p>
+    <div className={full ? "fixed inset-0 z-50 flex flex-col bg-[var(--panel)] p-4" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
+      <div className="mb-2 flex flex-wrap items-center justify-end gap-2 text-sm">
         <div className="flex items-center gap-1">
-          {!full && (
-            <button type="button" className="rounded border border-[var(--line)] px-2 py-0.5 text-xs" onClick={() => setMapOpen(false)}>
-              收起
-            </button>
-          )}
           <button type="button" className="rounded border border-[var(--line)] px-2 py-0.5 text-xs" onClick={() => zoomBy(0.85)} aria-label="缩小">
             缩小
           </button>
@@ -289,7 +283,7 @@ export function TreeView({
       </div>
       <div
         ref={boardRef}
-        className={`relative overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel-raised)] ${full ? "h-[calc(100vh-5.5rem)]" : "h-80"}`}
+        className={`relative min-h-0 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel-raised)] ${full ? "h-[calc(100vh-5.5rem)]" : "flex-1"}`}
         onPointerDown={(event) => {
           if ((event.target as HTMLElement).closest("button")) return;
           drag.current = { x: event.clientX, y: event.clientY, px: pan.x, py: pan.y };
@@ -357,49 +351,55 @@ export function TreeView({
   const summaryItem = selected ? library.items.find((item) => item.id === selected.id) : undefined;
 
   return (
-    <div className="space-y-4">
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-3">
       <SearchField value={query} onChange={setQuery} />
       {needle && !anyHit && <p className="text-sm text-[var(--muted)]">没有匹配的内容</p>}
-      {mapOpen || full ? mapPanel : (
-        <button type="button" className="pill" onClick={() => setMapOpen(true)}>
+      <div>
+        <button
+          type="button"
+          className="pill"
+          aria-pressed={mapOpen || full}
+          onClick={() => {
+            setMapOpen((current) => {
+              if (current || full) setFull(false);
+              return !(current || full);
+            });
+          }}
+        >
           层级导图
         </button>
-      )}
-      <div className={outlineOpen ? "flex items-start gap-3" : ""}>
-        {outlineOpen ? (
-          <aside className="flex max-h-80 w-56 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--line)]">
-            <div className="flex items-center justify-between border-b border-[var(--line)] px-3 py-2 text-sm">
-              <span>目录</span>
-              <button type="button" className="text-xs text-[var(--muted)]" onClick={() => setOutlineOpen(false)}>
-                收起
-              </button>
-            </div>
-            <ul className="overflow-y-auto p-2">
+      </div>
+      {(mapOpen || full) && mapPanel}
+      <div className="flex min-h-0 min-w-0 flex-1 gap-3">
+        <button type="button" className="outline-toggle self-start" aria-pressed={outlineOpen} aria-label={outlineOpen ? "收起目录" : "展开目录"} onClick={() => setOutlineOpen((current) => !current)}>
+          <svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true">
+            <rect x="1" y="1" width="20" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            <path d="M7 1.5 V14.5" stroke="currentColor" strokeWidth="1.4" />
+          </svg>
+        </button>
+        {outlineOpen && (
+          <aside className="flex min-h-0 w-64 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--line)]">
+            <p className="border-b border-[var(--line)] px-3 py-2 text-sm">目录</p>
+            <ul className="min-h-0 flex-1 overflow-y-auto p-2">
               {needle && !anyHit ? <li className="px-1 py-2 text-sm text-[var(--muted)]">没有匹配的内容</li> : <Outline node={tree} depth={0} />}
             </ul>
           </aside>
-        ) : (
-          <button type="button" className="pill" onClick={() => setOutlineOpen(true)}>
-            目录
-          </button>
         )}
-        {(outlineOpen || (selected && selected.id !== "root")) && (
-          <article className="min-h-48 min-w-0 flex-1 rounded-2xl border border-[var(--line)] p-4">
-            <h2 className="text-sm text-[var(--muted)]">文章摘要</h2>
-            {selected && selected.id !== "root" ? (
-              <div className="mt-3">
-                <h3 className="font-medium leading-6">{selected.label}</h3>
-                {selected.summary.trim() ? <p className="mt-2 line-clamp-6 text-sm leading-6 text-[var(--muted)]">{selected.summary}</p> : null}
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--muted)]">
-                  <ZhihuLink url={selected.url} />
-                  <time>{formatShanghai(summaryItem?.createdAt ?? null)}</time>
-                </div>
+        <article className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-2xl border border-[var(--line)] p-4">
+          <h2 className="text-sm text-[var(--muted)]">内容摘要</h2>
+          {selected && selected.id !== "root" ? (
+            <div className="mt-3">
+              <h3 className="font-medium leading-6">{selected.label}</h3>
+              {selected.summary.trim() ? <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{selected.summary}</p> : null}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--muted)]">
+                <ZhihuLink url={selected.url} />
+                <time>{formatShanghai(summaryItem?.createdAt ?? null)}</time>
               </div>
-            ) : (
-              <p className="mt-3 text-sm text-[var(--muted)]">点目录或导图中的一项，这里显示标题和摘要。</p>
-            )}
-          </article>
-        )}
+            </div>
+          ) : (
+            <p className="mt-3 text-sm text-[var(--muted)]">点目录或导图中的一项，这里显示标题和摘要。</p>
+          )}
+        </article>
       </div>
     </div>
   );

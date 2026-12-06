@@ -229,10 +229,10 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
   const itemPages = Math.max(1, Math.ceil(openedCount / 5));
 
   return (
-    <div className={full ? "fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[var(--panel)] p-4" : "space-y-3"}>
+    <div className={full ? "fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[var(--panel)] p-4" : "flex h-full min-h-0 flex-1 flex-col gap-3"}>
       <SearchField value={query} onChange={setQuery} />
       {query.trim() && shownFolders === 0 && <p className="text-sm text-[var(--muted)]">没有匹配的内容</p>}
-      <div ref={wrapRef} className={`relative overflow-hidden rounded-2xl border border-[var(--line)] ${full ? "min-h-0 flex-1" : "h-[560px]"}`}>
+      <div ref={wrapRef} className={`relative overflow-hidden rounded-2xl border border-[var(--line)] ${full ? "min-h-0 flex-1" : "min-h-[520px] flex-1"}`}>
         <canvas
           ref={canvasRef}
           className="absolute inset-0 h-full w-full"

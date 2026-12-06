@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { EntriesView } from "@/components/entries-view";
 import { FoldersView } from "@/components/folders-view";
@@ -9,14 +9,46 @@ import { LogicView } from "@/components/logic-view";
 import { TreeView } from "@/components/tree-view";
 import type { HierarchyResult, LibrarySnapshot } from "@/lib/types";
 
-type Section = "folders" | "entries" | "tree" | "logic";
+type Section = "folders" | "entries" | "tree" | "logic" | "graph";
+type Appearance = "light" | "dark" | "bloom";
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "folders", label: "收藏夹" },
   { id: "entries", label: "条目" },
   { id: "tree", label: "层级结构" },
   { id: "logic", label: "逻辑链" },
+  { id: "graph", label: "知识图谱" },
 ];
+
+function readAppearance(): Appearance {
+  const mode = document.documentElement.dataset.mode;
+  return mode === "dark" || mode === "bloom" ? mode : "light";
+}
+
+function subscribeAppearance(onChange: () => void) {
+  window.addEventListener("cangxu-appearance", onChange);
+  return () => window.removeEventListener("cangxu-appearance", onChange);
+}
+
+function setAppearance(mode: Appearance) {
+  document.documentElement.dataset.mode = mode;
+  localStorage.setItem("cangxu-appearance", mode);
+  window.dispatchEvent(new Event("cangxu-appearance"));
+}
+
+function AppearanceButtons() {
+  const mode = useSyncExternalStore(subscribeAppearance, readAppearance, () => "light" as Appearance);
+  return (
+    <>
+      <button type="button" className="text-sm text-[var(--muted)]" onClick={() => setAppearance(mode === "dark" ? "light" : "dark")}>
+        深浅
+      </button>
+      <button type="button" className={`text-sm ${mode === "bloom" ? "text-[var(--press)]" : "text-[var(--muted)]"}`} onClick={() => setAppearance(mode === "bloom" ? "light" : "bloom")}>
+        蓝粉
+      </button>
+    </>
+  );
+}
 
 async function readJson(response: Response): Promise<{ ok: boolean; data: unknown }> {
   const data = (await response.json().catch(() => ({}))) as unknown;
@@ -30,13 +62,6 @@ function errorFrom(data: unknown, fallback: string): string {
   return fallback;
 }
 
-function toggleAppearance() {
-  const root = document.documentElement;
-  const next = root.dataset.mode === "dark" ? "light" : "dark";
-  root.dataset.mode = next;
-  localStorage.setItem("cangxu-appearance", next);
-}
-
 export function CangxuApp() {
   const [key, setKey] = useState("");
   const [started, setStarted] = useState(false);
@@ -46,7 +71,6 @@ export function CangxuApp() {
   const [hierarchy, setHierarchy] = useState<HierarchyResult | null>(null);
   const [hierarchyError, setHierarchyError] = useState<string | null>(null);
   const [section, setSection] = useState<Section>("folders");
-  const [graphOpen, setGraphOpen] = useState(false);
 
   async function loadLibrary(source: "auto" | "fixture", refresh: boolean) {
     const params = new URLSearchParams();
@@ -104,21 +128,18 @@ export function CangxuApp() {
     setStarted(false);
     setLibrary(null);
     setHierarchy(null);
-    setGraphOpen(false);
     setError(null);
   }
 
   const sectionLabel = SECTIONS.find((entry) => entry.id === section)?.label ?? "";
 
   return (
-    <div className="min-h-full px-3 py-4 sm:px-6 sm:py-8">
-      <div className="frame mx-auto flex min-h-[calc(100vh-2.5rem)] w-full max-w-5xl flex-col px-5 py-6 sm:min-h-[calc(100vh-4rem)] sm:px-10 sm:py-8">
+    <div className="flex h-screen flex-col overflow-hidden px-3 py-4 sm:px-6 sm:py-8">
+      <div className="frame mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col overflow-hidden px-5 py-6 sm:px-10 sm:py-8">
         {!started && (
           <main className="flex flex-1 flex-col">
-            <div className="flex justify-end">
-              <button type="button" className="text-sm text-[var(--muted)]" onClick={toggleAppearance}>
-                深浅
-              </button>
+            <div className="flex justify-end gap-4">
+              <AppearanceButtons />
             </div>
             <div className="flex flex-1 flex-col items-center justify-center pb-16">
               <h1 className="brand-name text-5xl sm:text-6xl">藏序</h1>
@@ -164,13 +185,11 @@ export function CangxuApp() {
               <button type="button" className="brand-name text-2xl" onClick={() => setStarted(false)}>
                 藏序
               </button>
-              <div className="flex items-center gap-4 text-sm text-[var(--muted)]">
-                <button type="button" onClick={() => void clearKey()}>
+              <div className="flex items-center gap-4">
+                <button type="button" className="text-sm text-[var(--muted)]" onClick={() => void clearKey()}>
                   清除本次密钥
                 </button>
-                <button type="button" onClick={toggleAppearance}>
-                  深浅
-                </button>
+                <AppearanceButtons />
               </div>
             </header>
             <nav className="mt-8 flex flex-wrap gap-2">
@@ -180,36 +199,21 @@ export function CangxuApp() {
                 </button>
               ))}
             </nav>
-            <section className="relative mt-8 flex min-h-0 flex-1 flex-col">
-              <div className="mb-6 flex items-start justify-between gap-4">
-                <div>
-                  <h1 className="text-lg font-medium">{sectionLabel}</h1>
-                  <p className="mt-1 text-sm text-[var(--muted)]">
-                    {library.folders.length} 个收藏夹 · {library.fullItemCount} 条内容 · {library.mode === "live" ? "已授权账号" : "本地样例"}
-                    {hierarchy ? ` · ${hierarchy.label}` : ""}
-                  </p>
-                </div>
-                <button type="button" className="pill shrink-0" onClick={() => setGraphOpen(true)}>
-                  知识图谱
-                </button>
+            <section className="mt-8 flex min-h-0 flex-1 flex-col">
+              <div className="mb-4 shrink-0">
+                <h1 className="text-lg font-medium">{sectionLabel}</h1>
+                <p className="mt-1 text-sm text-[var(--muted)]">
+                  {library.folders.length} 个收藏夹 · {library.fullItemCount} 条内容 · {library.mode === "live" ? "已授权账号" : "本地样例"}
+                  {hierarchy ? ` · ${hierarchy.label}` : ""}
+                </p>
               </div>
-              <div className="min-h-0 flex-1">
+              <div className="flex min-h-0 flex-1 flex-col">
                 {section === "folders" && <FoldersView library={library} />}
                 {section === "entries" && <EntriesView library={library} />}
                 {section === "tree" && <TreeView library={library} hierarchy={hierarchy} error={hierarchyError} />}
                 {section === "logic" && <LogicView library={library} hierarchy={hierarchy} error={hierarchyError} />}
+                {section === "graph" && <GraphView library={library} />}
               </div>
-              {graphOpen && (
-                <div className="absolute inset-0 z-10 flex flex-col bg-[var(--panel)]">
-                  <div className="mb-3 flex items-center justify-between">
-                    <p className="text-sm text-[var(--muted)]">由已经读到的收藏夹、条目和层级连成。可缩放，可拖动。</p>
-                    <button type="button" className="pill" onClick={() => setGraphOpen(false)}>
-                      关闭
-                    </button>
-                  </div>
-                  <GraphView library={library} />
-                </div>
-              )}
             </section>
           </div>
         )}
