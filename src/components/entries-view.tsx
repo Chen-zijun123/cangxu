@@ -70,25 +70,42 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-[var(--muted)]">排序</span>
-        <button type="button" className="pill" aria-pressed={field === "created"} onClick={() => setField("created")}>
-          发布时间
-        </button>
-        <button type="button" className="pill" aria-pressed={field === "fav"} onClick={() => setField("fav")}>
-          收藏时间
-        </button>
-        <button type="button" className="pill" aria-pressed={dir === "asc"} onClick={() => setDir("asc")}>
-          升序
-        </button>
-        <button type="button" className="pill" aria-pressed={dir === "desc"} onClick={() => setDir("desc")}>
-          降序
-        </button>
-        {!library.llmConfigured && <span className="text-xs text-[var(--muted)]">未调用模型</span>}
-      </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] border-collapse text-sm">
           <thead className="text-left text-xs text-[var(--muted)]">
+            <tr>
+              <th colSpan={3} className="pb-2 font-normal">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <button type="button" className="pill" aria-pressed={field === "created"} onClick={() => setField("created")}>
+                    发布时间
+                  </button>
+                  <button type="button" className="pill" aria-pressed={field === "fav"} onClick={() => setField("fav")}>
+                    收藏时间
+                  </button>
+                  {!library.llmConfigured && <span className="text-xs text-[var(--muted)]">未调用模型</span>}
+                </div>
+              </th>
+              <th className="w-44 pb-2 text-right font-normal">
+                <div className="inline-flex gap-1 text-[11px] leading-none">
+                  <button
+                    type="button"
+                    aria-pressed={dir === "asc"}
+                    className={`rounded px-1.5 py-1 ${dir === "asc" ? "bg-[var(--ink)] text-[var(--paper)]" : "text-[var(--muted)]"}`}
+                    onClick={() => setDir("asc")}
+                  >
+                    升序
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={dir === "desc"}
+                    className={`rounded px-1.5 py-1 ${dir === "desc" ? "bg-[var(--ink)] text-[var(--paper)]" : "text-[var(--muted)]"}`}
+                    onClick={() => setDir("desc")}
+                  >
+                    降序
+                  </button>
+                </div>
+              </th>
+            </tr>
             <tr className="row-line">
               <th className="w-14 py-2 font-normal">序列</th>
               <th className="py-2 font-normal">标题</th>
