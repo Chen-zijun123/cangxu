@@ -85,7 +85,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
   }
 
   return (
-    <div className="flex min-h-[calc(100%+240px)] flex-col pb-2">
+    <div>
       <SearchField
         value={query}
         onChange={(value) => {
@@ -93,7 +93,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
           setPage(0);
         }}
       />
-      <div className="mt-4 overflow-x-auto">
+      <div className="mt-4">
         <table className="w-full min-w-[640px] border-collapse text-sm">
           <thead className="text-left text-xs text-[var(--muted)]">
             <tr>
@@ -179,11 +179,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
         </table>
       </div>
       {rows.length === 0 && <p className="py-6 text-sm text-[var(--muted)]">{query.trim() ? "没有匹配的内容" : "没有条目。"}</p>}
-      {rows.length > 0 && (
-        <div className="sticky bottom-0 z-10 mt-2 bg-[var(--panel)]">
-          <Pager page={safePage} pageCount={pageCount} onPage={setPage} />
-        </div>
-      )}
+      {rows.length > 0 && <Pager page={safePage} pageCount={pageCount} onPage={setPage} />}
     </div>
   );
 }

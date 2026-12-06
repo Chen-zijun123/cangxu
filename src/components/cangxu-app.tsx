@@ -134,8 +134,8 @@ export function CangxuApp() {
   const sectionLabel = SECTIONS.find((entry) => entry.id === section)?.label ?? "";
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden px-3 py-4 sm:px-6 sm:py-8">
-      <div className="frame mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col overflow-hidden px-5 py-6 sm:px-10 sm:py-8">
+    <div className="min-h-screen px-3 py-4 sm:px-6 sm:py-8">
+      <div className={`frame mx-auto w-full max-w-5xl px-5 py-6 sm:px-10 sm:py-8 ${started ? "" : "flex min-h-[calc(100vh-2rem)] flex-col"}`}>
         {!started && (
           <main className="flex flex-1 flex-col">
             <div className="flex justify-end gap-4">
@@ -180,7 +180,7 @@ export function CangxuApp() {
         )}
 
         {started && library && (
-          <div className="flex min-h-0 flex-1 flex-col">
+          <div>
             <header className="flex items-start justify-between gap-4">
               <button type="button" className="brand-name text-2xl" onClick={() => setStarted(false)}>
                 藏序
@@ -199,15 +199,15 @@ export function CangxuApp() {
                 </button>
               ))}
             </nav>
-            <section className="mt-8 flex min-h-0 flex-1 flex-col">
-              <div className="mb-4 shrink-0">
+            <section className="mt-8">
+              <div className="mb-4">
                 <h1 className="text-lg font-medium">{sectionLabel}</h1>
                 <p className="mt-1 text-sm text-[var(--muted)]">
                   {library.folders.length} 个收藏夹 · {library.fullItemCount} 条内容 · {library.mode === "live" ? "已授权账号" : "本地样例"}
                   {hierarchy ? ` · ${hierarchy.label}` : ""}
                 </p>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div>
                 {section === "folders" && <FoldersView library={library} />}
                 {section === "entries" && <EntriesView library={library} />}
                 {section === "tree" && <TreeView library={library} hierarchy={hierarchy} error={hierarchyError} />}

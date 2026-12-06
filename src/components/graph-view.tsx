@@ -230,7 +230,7 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
   const itemPages = Math.max(1, Math.ceil(openedCount / 5));
 
   return (
-    <div className={full ? "fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[var(--panel)] p-4" : "flex min-h-[calc(100%+240px)] flex-col gap-3 pb-8"}>
+    <div className={full ? "fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[var(--panel)] p-4" : "space-y-3"}>
       <SearchField value={query} onChange={setQuery} />
       {query.trim() && shownFolders === 0 && <p className="text-sm text-[var(--muted)]">没有匹配的内容</p>}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
@@ -300,7 +300,7 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
       {picked && (
         <article className="rounded-2xl border border-[var(--line)] px-4 py-3 text-sm">
           <h3 className="font-medium">{picked.label}</h3>
-          {picked.summary.trim() ? <p className="mt-2 line-clamp-4 leading-6 text-[var(--muted)]">{picked.summary}</p> : null}
+          {picked.summary.trim() ? <p className="mt-2 whitespace-pre-wrap leading-7 text-[var(--muted)]">{picked.summary}</p> : null}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[var(--muted)]">
             <ZhihuLink url={picked.url} />
             <span>{picked.time == null ? "" : formatShanghai(picked.time)}</span>

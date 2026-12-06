@@ -118,6 +118,26 @@ function branchHit(node: MindNode, needle: string): boolean {
   return node.children.some((child) => branchHit(child, needle));
 }
 
+function firstWithSummary(node: MindNode): MindNode | null {
+  for (const child of node.children) {
+    const found = firstWithSummary(child);
+    if (found) return found;
+  }
+  if (node.id !== "root" && node.summary.trim()) return node;
+  return null;
+}
+
+function ancestorIds(node: MindNode, id: string, acc: string[]): boolean {
+  if (node.id === id) return true;
+  for (const child of node.children) {
+    if (ancestorIds(child, id, acc)) {
+      acc.push(node.id);
+      return true;
+    }
+  }
+  return false;
+}
+
 function place(
   node: MindNode,
   x: number,
@@ -160,6 +180,7 @@ export function TreeView({
   error: string | null;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({ root: true });
+  const [mapNodes, setMapNodes] = useState<Record<string, boolean>>({ root: true });
   const [selectedId, setSelectedId] = useState("");
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 24, y: 24 });
@@ -190,22 +211,38 @@ export function TreeView({
 
   const needle = query.trim().toLowerCase();
   const anyHit = !needle || branchHit(tree, needle);
-  const expanded = (id: string) => {
-    if (needle) {
-      const node = findNode(tree, id);
-      if (node?.children.some((child) => branchHit(child, needle))) return true;
-    }
-    return open[id] ?? (id === "root" || hierarchy.topics.some((topic) => topic.id === id) || id === "flagged");
+  const presented = (selectedId ? findNode(tree, selectedId) : null) ?? firstWithSummary(tree);
+  const revealedParents: string[] = [];
+  if (presented) ancestorIds(tree, presented.id, revealedParents);
+  const revealed = new Set(revealedParents);
+  const searchOpens = (id: string) => {
+    if (!needle) return false;
+    const node = findNode(tree, id);
+    return Boolean(node?.children.some((child) => branchHit(child, needle)));
+  };
+  const mapExpanded = (id: string) => {
+    if (searchOpens(id)) return true;
+    if (mapNodes[id] != null) return mapNodes[id];
+    return id === "root";
+  };
+  const outlineExpanded = (id: string) => {
+    if (searchOpens(id)) return true;
+    if (open[id] != null) return open[id];
+    return revealed.has(id) || id === "root" || hierarchy.topics.some((topic) => topic.id === id) || id === "flagged";
   };
   const placed: Placed[] = [];
-  place(tree, 0, 0, expanded, null, placed);
+  place(tree, 0, 0, mapExpanded, null, placed);
   const width = Math.max(...placed.map((node) => node.x)) + NODE_W + 40;
   const height = Math.max(...placed.map((node) => node.y)) + NODE_H;
-  const selected = placed.find((node) => node.id === selectedId);
 
-  function toggle(id: string) {
-    const current = expanded(id);
+  function toggleOutline(id: string) {
+    const current = outlineExpanded(id);
     setOpen((state) => ({ ...state, [id]: !current }));
+  }
+
+  function toggleMap(id: string) {
+    const current = mapExpanded(id);
+    setMapNodes((state) => ({ ...state, [id]: !current }));
   }
 
   function zoomBy(factor: number) {
@@ -214,19 +251,18 @@ export function TreeView({
 
   function focusNode(id: string) {
     if (!tree || !hierarchy) return;
-    const nextOpen: Record<string, boolean> = { ...open, root: true };
+    const nextMap: Record<string, boolean> = { ...mapNodes, root: true };
     function walk(node: MindNode, parents: string[]): boolean {
       if (node.id === id) {
-        for (const parent of parents) nextOpen[parent] = true;
+        for (const parent of parents) nextMap[parent] = true;
         return true;
       }
       return node.children.some((child) => walk(child, [...parents, node.id]));
     }
     walk(tree, []);
-    setOpen(nextOpen);
+    setMapNodes(nextMap);
     setSelectedId(id);
-    const expandedNow = (nodeId: string) =>
-      nextOpen[nodeId] ?? (nodeId === "root" || hierarchy.topics.some((topic) => topic.id === nodeId) || nodeId === "flagged");
+    const expandedNow = (nodeId: string) => nextMap[nodeId] ?? nodeId === "root";
     const laid: Placed[] = [];
     place(tree, 0, 0, expandedNow, null, laid);
     const node = laid.find((entry) => entry.id === id);
@@ -234,12 +270,12 @@ export function TreeView({
   }
 
   function Outline({ node, depth }: { node: MindNode; depth: number }) {
-    const isOpen = expanded(node.id);
+    const isOpen = outlineExpanded(node.id);
     return (
       <li>
         <div className="flex items-center" style={{ paddingLeft: depth * 12 }}>
           {node.children.length > 0 ? (
-            <button type="button" className="w-5 text-xs text-[var(--muted)]" onClick={() => toggle(node.id)} aria-label={isOpen ? "收起" : "展开"}>
+            <button type="button" className="w-5 text-xs text-[var(--muted)]" onClick={() => toggleOutline(node.id)} aria-label={isOpen ? "收起" : "展开"}>
               {isOpen ? "▾" : "▸"}
             </button>
           ) : (
@@ -247,7 +283,7 @@ export function TreeView({
           )}
           <button
             type="button"
-            className={`min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-sm ${selectedId === node.id ? "bg-[var(--panel-raised)]" : ""} ${needle && selfHit(node, needle) ? "font-medium" : ""}`}
+            className={`min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-sm ${presented?.id === node.id ? "bg-[var(--panel-raised)]" : ""} ${needle && selfHit(node, needle) ? "font-medium" : ""}`}
             onClick={() => focusNode(node.id)}
           >
             {node.label}
@@ -284,7 +320,8 @@ export function TreeView({
       </div>
       <div
         ref={boardRef}
-        className={`relative overflow-auto rounded-2xl border border-[var(--line)] bg-[var(--panel)] ${full ? "h-[calc(100vh-5.5rem)]" : "h-80 shrink-0"}`}
+        className="relative overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)]"
+        style={full ? { height: "calc(100vh - 5.5rem)" } : { height: Math.max(360, height * scale + pan.y + 48) }}
         onPointerDown={(event) => {
           if ((event.target as HTMLElement).closest("button")) return;
           drag.current = { x: event.clientX, y: event.clientY, px: pan.x, py: pan.y };
@@ -325,7 +362,7 @@ export function TreeView({
                 title={node.label}
                 onClick={() => setSelectedId(node.id)}
                 className={`h-full min-w-0 flex-1 truncate rounded-xl border bg-[var(--panel)] px-3 text-left text-sm ${
-                  selectedId === node.id || (needle && findNode(tree, node.id) && selfHit(findNode(tree, node.id) as MindNode, needle))
+                  presented?.id === node.id || (needle && findNode(tree, node.id) && selfHit(findNode(tree, node.id) as MindNode, needle))
                     ? "border-[var(--ink)]"
                     : "border-[var(--line)]"
                 }`}
@@ -337,7 +374,7 @@ export function TreeView({
                   type="button"
                   aria-label={node.expanded ? "收起" : "展开"}
                   className="ml-1 h-7 w-7 shrink-0 rounded-full border border-[var(--line)] bg-[var(--panel)] text-xs"
-                  onClick={() => toggle(node.id)}
+                  onClick={() => toggleMap(node.id)}
                 >
                   {node.expanded ? "−" : "+"}
                 </button>
@@ -349,10 +386,8 @@ export function TreeView({
     </div>
   );
 
-  const summaryItem = selected ? library.items.find((item) => item.id === selected.id) : undefined;
-
   return (
-    <div className="flex min-h-[calc(100%+220px)] flex-col gap-3 pb-6">
+    <div className="flex flex-col gap-3">
       <SearchField value={query} onChange={setQuery} />
       {needle && !anyHit && <p className="text-sm text-[var(--muted)]">没有匹配的内容</p>}
       <div>
@@ -371,9 +406,9 @@ export function TreeView({
         </button>
       </div>
       {(mapOpen || full) && mapPanel}
-      <div className="flex h-96 min-w-0 gap-3">
+      <div className="flex min-w-0 items-start gap-3">
         {outlineOpen ? (
-          <aside className="flex h-full w-64 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
+          <aside className="w-64 shrink-0 rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
             <div className="border-b border-[var(--line)] px-3 py-2">
               <button type="button" className="outline-toggle" title="目录" aria-pressed="true" aria-label="收起目录" onClick={() => setOutlineOpen(false)}>
                 <svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true">
@@ -382,7 +417,7 @@ export function TreeView({
                 </svg>
               </button>
             </div>
-            <ul className="min-h-0 flex-1 overflow-y-auto p-2">
+            <ul className="p-2">
               {needle && !anyHit ? <li className="px-1 py-2 text-sm text-[var(--muted)]">没有匹配的内容</li> : <Outline node={tree} depth={0} />}
             </ul>
           </aside>
@@ -394,20 +429,22 @@ export function TreeView({
             </svg>
           </button>
         )}
-        <article className="h-full min-w-0 flex-1 overflow-y-auto rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4">
+        <article className="min-w-0 flex-1 rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4">
           <h2 className="text-sm text-[var(--muted)]">内容摘要</h2>
-          {selected && selected.id !== "root" ? (
+          {presented && presented.id !== "root" ? (
             <div className="mt-3">
-              <h3 className="font-medium leading-6">{selected.label}</h3>
-              {selected.summary.trim() ? <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{selected.summary}</p> : null}
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--muted)]">
-                <ZhihuLink url={selected.url} />
-                <time>{formatShanghai(summaryItem?.createdAt ?? null)}</time>
+              <h3 className="font-medium leading-7">{presented.label}</h3>
+              {presented.summary.trim() ? (
+                <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--muted)]">{presented.summary}</p>
+              ) : (
+                <p className="mt-3 text-sm text-[var(--muted)]">这条没有摘要。</p>
+              )}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--muted)]">
+                <ZhihuLink url={presented.url} />
+                <time>{formatShanghai(library.items.find((item) => item.id === presented.id)?.createdAt ?? null)}</time>
               </div>
             </div>
-          ) : (
-            <p className="mt-3 text-sm text-[var(--muted)]">点一项，这里显示标题和摘要。</p>
-          )}
+          ) : null}
         </article>
       </div>
     </div>
