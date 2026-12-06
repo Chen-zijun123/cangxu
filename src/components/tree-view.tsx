@@ -275,7 +275,7 @@ export function TreeView({
       <li>
         <div className="flex items-center" style={{ paddingLeft: depth * 12 }}>
           {node.children.length > 0 ? (
-            <button type="button" className="w-5 text-xs text-[var(--muted)]" onClick={() => toggleOutline(node.id)} aria-label={isOpen ? "收起" : "展开"}>
+            <button type="button" className="tap w-5 rounded text-xs text-[var(--muted)]" onClick={() => toggleOutline(node.id)} aria-label={isOpen ? "收起" : "展开"}>
               {isOpen ? "▾" : "▸"}
             </button>
           ) : (
@@ -373,7 +373,7 @@ export function TreeView({
                 <button
                   type="button"
                   aria-label={node.expanded ? "收起" : "展开"}
-                  className="ml-1 h-7 w-7 shrink-0 rounded-full border border-[var(--line)] bg-[var(--panel)] text-xs"
+                  className="tap ml-1 h-7 w-7 shrink-0 rounded-full border border-[var(--line)] bg-[var(--panel)] text-xs"
                   onClick={() => toggleMap(node.id)}
                 >
                   {node.expanded ? "−" : "+"}

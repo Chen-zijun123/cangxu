@@ -117,8 +117,13 @@ body {
   transform: none;
   background: transparent;
 }
+.tap[aria-pressed="true"]:hover {
+  background: var(--press);
+  filter: brightness(0.94);
+  transform: translateY(-2px);
+}
 .module {
-  transition: border-color 220ms ease, box-shadow 220ms ease, transform 220ms ease;
+  transition: border-color 220ms ease, box-shadow 220ms ease;
 }
 .module:hover {
   border-color: var(--line-strong);
@@ -126,7 +131,6 @@ body {
 }
 .module:active {
   box-shadow: var(--lift-press);
-  transform: scale(0.998);
 }
 .outline-toggle {
   display: inline-flex;

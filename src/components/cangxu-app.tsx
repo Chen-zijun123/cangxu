@@ -40,10 +40,10 @@ function AppearanceButtons() {
   const mode = useSyncExternalStore(subscribeAppearance, readAppearance, () => "light" as Appearance);
   return (
     <>
-      <button type="button" className="text-sm text-[var(--muted)]" onClick={() => setAppearance(mode === "dark" ? "light" : "dark")}>
+      <button type="button" className="tap rounded px-2 py-1 text-sm text-[var(--muted)]" onClick={() => setAppearance(mode === "dark" ? "light" : "dark")}>
         深浅
       </button>
-      <button type="button" className={`text-sm ${mode === "bloom" ? "text-[var(--press)]" : "text-[var(--muted)]"}`} onClick={() => setAppearance(mode === "bloom" ? "light" : "bloom")}>
+      <button type="button" className={`tap rounded px-2 py-1 text-sm ${mode === "bloom" ? "text-[var(--press)]" : "text-[var(--muted)]"}`} onClick={() => setAppearance(mode === "bloom" ? "light" : "bloom")}>
         蓝粉
       </button>
     </>
@@ -186,7 +186,7 @@ export function CangxuApp() {
                 藏序
               </button>
               <div className="flex items-center gap-4">
-                <button type="button" className="text-sm text-[var(--muted)]" onClick={() => void clearKey()}>
+                <button type="button" className="tap rounded px-2 py-1 text-sm text-[var(--muted)]" onClick={() => void clearKey()}>
                   清除本次密钥
                 </button>
                 <AppearanceButtons />

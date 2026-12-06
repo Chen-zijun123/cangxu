@@ -113,7 +113,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
                   <button
                     type="button"
                     aria-pressed={dir === "asc"}
-                    className={`rounded px-1.5 py-1 ${dir === "asc" ? "bg-[var(--press)] text-[var(--press-ink)]" : "text-[var(--muted)]"}`}
+                    className={`tap rounded px-1.5 py-1 ${dir === "asc" ? "bg-[var(--press)] text-[var(--press-ink)]" : "text-[var(--muted)]"}`}
                     onClick={() => setDir("asc")}
                   >
                     升序
@@ -121,7 +121,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
                   <button
                     type="button"
                     aria-pressed={dir === "desc"}
-                    className={`rounded px-1.5 py-1 ${dir === "desc" ? "bg-[var(--press)] text-[var(--press-ink)]" : "text-[var(--muted)]"}`}
+                    className={`tap rounded px-1.5 py-1 ${dir === "desc" ? "bg-[var(--press)] text-[var(--press-ink)]" : "text-[var(--muted)]"}`}
                     onClick={() => setDir("desc")}
                   >
                     降序
@@ -150,7 +150,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
                     {selectedId === item.id && (
                       <button
                         type="button"
-                        className="mt-1 text-xs text-[var(--muted)] underline-offset-2 hover:underline"
+                        className="tap mt-1 rounded px-1 text-xs text-[var(--muted)] underline-offset-2 hover:underline"
                         disabled={pendingId === item.id}
                         onClick={(event) => {
                           event.stopPropagation();
