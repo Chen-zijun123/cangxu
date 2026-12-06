@@ -1,64 +1,70 @@
+"use client";
+
+import { useState } from "react";
+
+import { ZhihuLink } from "@/components/zhihu-link";
 import { formatShanghai } from "@/lib/time";
-import type { HierarchyResult, LibraryFolder, LibraryItem, LibrarySnapshot } from "@/lib/types";
+import type { LibraryItem, LibrarySnapshot } from "@/lib/types";
 
 function itemsIn(library: LibrarySnapshot, token: string): LibraryItem[] {
   return library.items.filter((item) => item.memberships.some((membership) => membership.folderToken === token));
 }
 
-function blurb(items: LibraryItem[]): string {
-  const text = items
-    .map((item) => item.summary.trim() || item.title.trim())
-    .filter(Boolean)
-    .slice(0, 2)
-    .join(" ");
-  return text || "这个收藏夹还没有可摘的内容。";
-}
-
-function latestFav(items: LibraryItem[], token: string): number | null {
-  const times = items
-    .flatMap((item) => item.memberships)
+function favInFolder(item: LibraryItem, token: string): number | null {
+  const times = item.memberships
     .filter((membership) => membership.folderToken === token && membership.favTime != null)
     .map((membership) => membership.favTime as number);
   if (times.length === 0) return null;
   return Math.max(...times);
 }
 
-function relationMap(hierarchy: HierarchyResult | null): Map<string, string> {
-  const map = new Map<string, string>();
-  if (!hierarchy) return map;
-  for (const topic of hierarchy.topics) {
-    for (const token of topic.folderTokens) map.set(token, topic.relationLabel);
-  }
-  for (const token of hierarchy.flaggedFolderTokens) map.set(token, "名实不符");
-  return map;
-}
-
-export function FoldersView({ library, hierarchy }: { library: LibrarySnapshot; hierarchy: HierarchyResult | null }) {
-  const relations = relationMap(hierarchy);
+export function FoldersView({ library }: { library: LibrarySnapshot }) {
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   if (library.folders.length === 0) return <p className="text-sm text-[var(--muted)]">没有收藏夹。</p>;
 
   return (
-    <ul>
-      {library.folders.map((folder: LibraryFolder) => {
+    <ul className="space-y-3">
+      {library.folders.map((folder) => {
         const items = itemsIn(library, folder.urlToken);
-        const types = [...new Set(items.map((item) => item.contentTypeLabel))];
+        const expanded = Boolean(open[folder.urlToken]);
         return (
-          <li key={folder.urlToken} className="row-line grid gap-2 py-4 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_9.5rem] sm:items-baseline sm:gap-6">
-            <div className="min-w-0">
-              <p className="clip font-medium">{folder.displayName}</p>
-              <div className="mt-1 flex flex-wrap gap-1.5 text-xs text-[var(--muted)]">
-                <span>{folder.isPublic ? "公开" : "私密"}</span>
-                {folder.empty && <span>空</span>}
-                {folder.duplicateTitle && <span>同名</span>}
-                {folder.nameFlag.flagged && <span>名称不符</span>}
-                {relations.get(folder.urlToken) && <span>{relations.get(folder.urlToken)}</span>}
-                {types.slice(0, 3).map((type) => (
-                  <span key={type}>{type}</span>
+          <li key={folder.urlToken} className="rounded-2xl border border-[var(--line)]">
+            <div className="flex items-center gap-3 pr-4">
+              <button
+                type="button"
+                className="min-w-0 flex-1 px-4 py-3 text-left"
+                aria-expanded={expanded}
+                onClick={() => setOpen((current) => ({ ...current, [folder.urlToken]: !current[folder.urlToken] }))}
+              >
+                <span className="block font-medium">
+                  {expanded ? "▾" : "▸"} {folder.displayName}
+                </span>
+                <span className="mt-1 block text-xs text-[var(--muted)]">
+                  {folder.isPublic ? "公开" : "私密"}
+                  {folder.empty ? " · 空" : ` · ${items.length} 条`}
+                  {folder.nameFlag.flagged ? " · 名称不符" : ""}
+                  {folder.duplicateTitle ? " · 同名" : ""}
+                </span>
+              </button>
+              <ZhihuLink url={folder.url} />
+            </div>
+            {expanded && (
+              <div className="space-y-3 border-t border-[var(--line)] px-4 py-4">
+                {items.length === 0 && <p className="text-sm text-[var(--muted)]">这个收藏夹是空的。</p>}
+                {items.map((item) => (
+                  <article key={item.id} className="rounded-2xl border border-[var(--line)] px-4 py-3">
+                    <h3 className="font-medium leading-6">{item.title}</h3>
+                    {item.summary.trim() ? (
+                      <p className="mt-2 line-clamp-3 text-sm leading-6 text-[var(--muted)]">{item.summary}</p>
+                    ) : null}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--muted)]">
+                      <ZhihuLink url={item.url} />
+                      <time>{formatShanghai(favInFolder(item, folder.urlToken))}</time>
+                    </div>
+                  </article>
                 ))}
               </div>
-            </div>
-            <p className="clip text-sm text-[var(--muted)]">{folder.empty ? "这个收藏夹是空的。" : blurb(items)}</p>
-            <p className="text-sm text-[var(--muted)]">{formatShanghai(latestFav(items, folder.urlToken))}</p>
+            )}
           </li>
         );
       })}

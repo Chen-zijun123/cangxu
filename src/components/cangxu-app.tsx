@@ -194,7 +194,7 @@ export function CangxuApp() {
                 </button>
               </div>
               <div className="min-h-0 flex-1">
-                {section === "folders" && <FoldersView library={library} hierarchy={hierarchy} />}
+                {section === "folders" && <FoldersView library={library} />}
                 {section === "entries" && <EntriesView library={library} />}
                 {section === "tree" && <TreeView library={library} hierarchy={hierarchy} error={hierarchyError} />}
                 {section === "logic" && <LogicView library={library} hierarchy={hierarchy} error={hierarchyError} />}
@@ -207,7 +207,7 @@ export function CangxuApp() {
                       关闭
                     </button>
                   </div>
-                  <GraphView library={library} hierarchy={hierarchy} />
+                  <GraphView library={library} />
                 </div>
               )}
             </section>

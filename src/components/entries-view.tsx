@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 
+import { ZhihuLink } from "@/components/zhihu-link";
 import { formatShanghai } from "@/lib/time";
 import type { LibraryItem, LibrarySnapshot } from "@/lib/types";
 
@@ -120,6 +121,9 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
                       </button>
                     )}
                     {generated && <span className="ml-2 text-xs text-[var(--muted)]">{generated.label}</span>}
+                    <div className="mt-1">
+                      <ZhihuLink url={item.url} />
+                    </div>
                   </td>
                   <td className="py-3 pr-3 text-xs text-[var(--muted)]">
                     <p className="clip">{item.contentTypeLabel}</p>

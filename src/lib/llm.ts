@@ -166,3 +166,65 @@ export async function summarizeOne(title: string, excerpt: string): Promise<{ la
     return { label: "模型调用失败，未生成摘要", sentence: null };
   }
 }
+
+export async function generateLogicChain(snapshot: LibrarySnapshot): Promise<{
+  label: string;
+  chain: { title: string; nodes: { kind: "folder" | "item"; ref: string }[]; edges: { from: string; to: string; kind: "sequence" | "adjacent" }[] } | null;
+}> {
+  const env = llmEnv();
+  if (!env) return { label: "未调用模型", chain: null };
+  const catalog = {
+    folders: snapshot.folders.slice(0, 40).map((folder) => ({ ref: folder.urlToken, title: folder.title })),
+    items: snapshot.items.slice(0, 40).map((item) => ({ ref: item.id, title: item.title })),
+  };
+  try {
+    const response = await fetch(endpoint(env.base), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: env.model,
+        response_format: { type: "json_object" },
+        temperature: 0.2,
+        messages: [
+          {
+            role: "system",
+            content:
+              "只输出一个 JSON 对象，描述一条逻辑链。nodes 用 kind=folder 或 item，ref 必须来自输入。edges.kind 只能是 sequence 或 adjacent。不要把没有先后的关系画成 sequence。不要做成从小学到大学的总树。不要输出密钥。",
+          },
+          { role: "user", content: JSON.stringify(catalog) },
+        ],
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(25_000),
+    });
+    if (!response.ok) return { label: "模型调用失败，已保留规则链", chain: null };
+    const json = (await response.json()) as { choices?: { message?: { content?: unknown } }[] };
+    const content = json.choices?.[0]?.message?.content;
+    const parsed = typeof content === "string" ? JSON.parse(content) : content;
+    if (!parsed || typeof parsed !== "object") return { label: "模型结果不能用，已保留规则链", chain: null };
+    const title = typeof (parsed as { title?: unknown }).title === "string" ? (parsed as { title: string }).title : "模型整理的一条链";
+    const nodes = Array.isArray((parsed as { nodes?: unknown }).nodes) ? (parsed as { nodes: { kind?: string; ref?: string }[] }).nodes : [];
+    const edges = Array.isArray((parsed as { edges?: unknown }).edges) ? (parsed as { edges: { from?: string; to?: string; kind?: string }[] }).edges : [];
+    return {
+      label: "已调用模型",
+      chain: {
+        title,
+        nodes: nodes
+          .filter((node) => (node.kind === "folder" || node.kind === "item") && typeof node.ref === "string")
+          .map((node) => ({ kind: node.kind as "folder" | "item", ref: node.ref as string })),
+        edges: edges
+          .filter((edge) => typeof edge.from === "string" && typeof edge.to === "string")
+          .map((edge) => ({
+            from: edge.from as string,
+            to: edge.to as string,
+            kind: edge.kind === "adjacent" ? "adjacent" : "sequence",
+          })),
+      },
+    };
+  } catch {
+    return { label: "模型调用失败，已保留规则链", chain: null };
+  }
+}

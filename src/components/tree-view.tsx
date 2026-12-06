@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ZhihuLink } from "@/components/zhihu-link";
 import type { HierarchyResult, LibraryItem, LibrarySnapshot } from "@/lib/types";
 
 function itemsIn(library: LibrarySnapshot, token: string): LibraryItem[] {
@@ -107,7 +108,10 @@ export function TreeView({
         {selectedItem ? (
           <>
             <p className="font-medium text-[var(--ink)]">{selectedItem.title}</p>
-            <p className="mt-2">{selectedItem.summary || "没有摘要。"}</p>
+            {selectedItem.summary.trim() ? <p className="mt-2">{selectedItem.summary}</p> : <p className="mt-2">没有摘要。</p>}
+            <div className="mt-3">
+              <ZhihuLink url={selectedItem.url} />
+            </div>
           </>
         ) : (
           <p>点开文件夹，再选一条，摘要会出现在这里。</p>

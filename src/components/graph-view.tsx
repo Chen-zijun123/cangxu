@@ -2,91 +2,132 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { HierarchyResult, LibrarySnapshot } from "@/lib/types";
+import { ZhihuLink } from "@/components/zhihu-link";
+import { formatShanghai } from "@/lib/time";
+import type { LibrarySnapshot } from "@/lib/types";
 
-type Kind = "topic" | "folder" | "item";
-
-type GraphNode = {
+type SimNode = {
   id: string;
-  kind: Kind;
+  kind: "folder" | "item";
   label: string;
+  url: string;
+  summary: string;
+  time: number | null;
   x: number;
   y: number;
+  vx: number;
+  vy: number;
+  color: string;
+  folderId: string;
 };
 
-type GraphEdge = {
-  from: string;
-  to: string;
-  hierarchy: boolean;
-};
+const COLORS = ["#5c6b73", "#8d6a56", "#6d7a55", "#7a6278", "#4f6d7a", "#8a7350", "#6a6158", "#3f6f6a"];
 
-function buildGraph(library: LibrarySnapshot, hierarchy: HierarchyResult | null) {
-  const nodes: GraphNode[] = [];
-  const edges: GraphEdge[] = [];
-  const cx = 0;
-  const cy = 0;
-  const folderRadius = 280;
+function build(library: LibrarySnapshot): { nodes: SimNode[]; edges: [string, string][] } {
+  const nodes: SimNode[] = [];
+  const edges: [string, string][] = [];
   library.folders.forEach((folder, index) => {
-    const angle = (index / Math.max(library.folders.length, 1)) * Math.PI * 2 - Math.PI / 2;
+    const angle = (index / Math.max(library.folders.length, 1)) * Math.PI * 2;
     nodes.push({
       id: `f:${folder.urlToken}`,
       kind: "folder",
       label: folder.displayName,
-      x: cx + Math.cos(angle) * folderRadius,
-      y: cy + Math.sin(angle) * folderRadius,
+      url: folder.url,
+      summary: folder.description,
+      time: null,
+      x: Math.cos(angle) * 260,
+      y: Math.sin(angle) * 260,
+      vx: 0,
+      vy: 0,
+      color: COLORS[index % COLORS.length] ?? "#5c6b73",
+      folderId: folder.urlToken,
     });
   });
-  const grouped = new Map<string, number>();
-  library.items.forEach((item) => {
+  const slot = new Map<string, number>();
+  for (const item of library.items) {
     const token = item.memberships[0]?.folderToken ?? "";
-    const slot = grouped.get(token) ?? 0;
-    grouped.set(token, slot + 1);
+    const count = slot.get(token) ?? 0;
+    slot.set(token, count + 1);
     const folder = nodes.find((node) => node.id === `f:${token}`);
-    const angle = slot * 0.9;
-    const distance = 54 + (slot % 4) * 16;
+    const angle = count * 0.7;
     nodes.push({
       id: `i:${item.id}`,
       kind: "item",
       label: item.title,
-      x: (folder?.x ?? cx) + Math.cos(angle) * distance,
-      y: (folder?.y ?? cy) + Math.sin(angle) * distance,
+      url: item.url,
+      summary: item.summary,
+      time: item.createdAt,
+      x: (folder?.x ?? 0) + Math.cos(angle) * 48,
+      y: (folder?.y ?? 0) + Math.sin(angle) * 48,
+      vx: 0,
+      vy: 0,
+      color: folder?.color ?? "#8a8478",
+      folderId: token,
     });
     for (const membership of item.memberships) {
-      edges.push({ from: `f:${membership.folderToken}`, to: `i:${item.id}`, hierarchy: false });
+      edges.push([`f:${membership.folderToken}`, `i:${item.id}`]);
     }
-  });
-  hierarchy?.topics.forEach((topic, index) => {
-    const angle = (index / Math.max(hierarchy.topics.length, 1)) * Math.PI * 2 + Math.PI / 4;
-    nodes.push({
-      id: `t:${topic.id}`,
-      kind: "topic",
-      label: topic.title,
-      x: cx + Math.cos(angle) * 460,
-      y: cy + Math.sin(angle) * 460,
-    });
-    for (const token of topic.folderTokens) {
-      edges.push({ from: `t:${topic.id}`, to: `f:${token}`, hierarchy: true });
+  }
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  for (let step = 0; step < 90; step += 1) {
+    for (let i = 0; i < nodes.length; i += 1) {
+      const a = nodes[i];
+      if (!a) continue;
+      for (let j = i + 1; j < nodes.length; j += 1) {
+        const b = nodes[j];
+        if (!b) continue;
+        let dx = a.x - b.x;
+        let dy = a.y - b.y;
+        const dist = Math.hypot(dx, dy) || 0.1;
+        if (dist > 220) continue;
+        const force = 280 / (dist * dist);
+        dx = (dx / dist) * force;
+        dy = (dy / dist) * force;
+        a.vx += dx;
+        a.vy += dy;
+        b.vx -= dx;
+        b.vy -= dy;
+      }
     }
-  });
+    for (const [from, to] of edges) {
+      const a = byId.get(from);
+      const b = byId.get(to);
+      if (!a || !b) continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      a.vx += dx * 0.012;
+      a.vy += dy * 0.012;
+      b.vx -= dx * 0.012;
+      b.vy -= dy * 0.012;
+    }
+    for (const node of nodes) {
+      node.vx += -node.x * 0.004;
+      node.vy += -node.y * 0.004;
+      node.vx *= 0.72;
+      node.vy *= 0.72;
+      node.x += node.vx;
+      node.y += node.vy;
+    }
+  }
   return { nodes, edges };
 }
 
-export function GraphView({ library, hierarchy }: { library: LibrarySnapshot; hierarchy: HierarchyResult | null }) {
+export function GraphView({ library }: { library: LibrarySnapshot }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const graph = useMemo(() => buildGraph(library, hierarchy), [library, hierarchy]);
-  const view = useRef({ x: 0, y: 0, scale: 1 });
+  const graph = useMemo(() => build(library), [library]);
+  const view = useRef({ x: 0, y: 0, scale: 0.92 });
   const drag = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
   const [hover, setHover] = useState("");
-  const [size, setSize] = useState({ width: 800, height: 560 });
+  const [selected, setSelected] = useState("");
+  const [size, setSize] = useState({ width: 860, height: 560 });
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      const next = view.current.scale * (event.deltaY > 0 ? 0.9 : 1.1);
-      view.current.scale = Math.min(2.6, Math.max(0.35, next));
+      view.current.scale = Math.min(2.4, Math.max(0.45, view.current.scale * (event.deltaY > 0 ? 0.9 : 1.1)));
       setSize((current) => ({ ...current }));
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
@@ -113,71 +154,89 @@ export function GraphView({ library, hierarchy }: { library: LibrarySnapshot; hi
     canvas.width = size.width * ratio;
     canvas.height = size.height * ratio;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const styles = getComputedStyle(document.documentElement);
-    const panel = styles.getPropertyValue("--panel").trim() || "#191a23";
-    const text = styles.getPropertyValue("--foreground").trim() || "#f3f3f7";
-    const muted = styles.getPropertyValue("--muted-foreground").trim() || "#9a9caa";
-    const accent = styles.getPropertyValue("--primary").trim() || "#8d7cf8";
-    const mint = styles.getPropertyValue("--mint").trim() || "#55c8b2";
-    const border = styles.getPropertyValue("--border").trim() || "rgba(243,243,247,.2)";
-    context.clearRect(0, 0, size.width, size.height);
-    context.fillStyle = panel;
+    const light = document.documentElement.dataset.mode !== "dark";
+    context.fillStyle = light ? "#f7f6f2" : "#1c1b18";
     context.fillRect(0, 0, size.width, size.height);
+    const nodes = graph.nodes;
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const folderCounts = new Map<string, number>();
+    for (const node of nodes) {
+      if (node.kind === "item") folderCounts.set(node.folderId, (folderCounts.get(node.folderId) ?? 0) + 1);
+    }
+    const visible = (node: SimNode) =>
+      node.kind === "folder" || (folderCounts.get(node.folderId) ?? 0) <= 8 || (focus ? related.has(node.id) : false);
+    const focus = nodes.find((node) => node.id === hover);
+    const related = new Set<string>();
+    if (focus) {
+      related.add(focus.id);
+      for (const [from, to] of graph.edges) {
+        if (from === focus.id) related.add(to);
+        if (to === focus.id) related.add(from);
+      }
+      if (focus.kind === "folder") {
+        for (const node of nodes) {
+          if (node.folderId === focus.folderId) related.add(node.id);
+        }
+      }
+    }
     context.save();
     context.translate(size.width / 2 + view.current.x, size.height / 2 + view.current.y);
     context.scale(view.current.scale, view.current.scale);
-    const byId = new Map(graph.nodes.map((node) => [node.id, node]));
-    context.lineWidth = 1;
-    for (const edge of graph.edges) {
-      const from = byId.get(edge.from);
-      const to = byId.get(edge.to);
-      if (!from || !to) continue;
-      context.strokeStyle = edge.hierarchy ? accent : border;
-      context.globalAlpha = edge.hierarchy ? 0.9 : 0.65;
+    for (const [from, to] of graph.edges) {
+      const a = byId.get(from);
+      const b = byId.get(to);
+      if (!a || !b) continue;
+      if (!visible(a) || !visible(b)) continue;
+      const hot = !focus || (related.has(a.id) && related.has(b.id));
+      context.strokeStyle = hot ? "#8a8175" : "#ddd8d0";
+      context.globalAlpha = hot ? 0.9 : 0.25;
       context.beginPath();
-      context.moveTo(from.x, from.y);
-      context.lineTo(to.x, to.y);
+      context.moveTo(a.x, a.y);
+      context.lineTo(b.x, b.y);
       context.stroke();
     }
     context.globalAlpha = 1;
-    for (const node of graph.nodes) {
-      const radius = node.kind === "topic" ? 9 : node.kind === "folder" ? 7 : 3.5;
+    for (const node of nodes) {
+      if (!visible(node)) continue;
+      const hot = !focus || related.has(node.id);
+      context.globalAlpha = hot ? 1 : 0.2;
       context.beginPath();
-      context.fillStyle = node.kind === "topic" ? mint : node.kind === "folder" ? accent : muted;
-      context.arc(node.x, node.y, radius, 0, Math.PI * 2);
+      context.fillStyle = node.color;
+      context.arc(node.x, node.y, node.kind === "folder" ? 8 : 4.5, 0, Math.PI * 2);
       context.fill();
-      if (node.kind !== "item" || node.label === hover) {
-        context.fillStyle = text;
-        context.font = node.kind === "item" ? "12px sans-serif" : "13px sans-serif";
-        context.fillText(node.label.slice(0, node.kind === "item" ? 18 : 12), node.x + radius + 4, node.y + 4);
-      }
+      const showLabel = node.kind === "folder" || node.id === hover || node.id === selected || (focus?.kind === "folder" && node.folderId === focus.folderId);
+      if (!showLabel) continue;
+      const text = node.label.length > 14 ? `${node.label.slice(0, 14)}…` : node.label;
+      context.font = node.kind === "folder" ? "13px sans-serif" : "12px sans-serif";
+      context.lineWidth = 3;
+      context.strokeStyle = light ? "#f7f6f2" : "#1c1b18";
+      context.strokeText(text, node.x + 12, node.y + 4);
+      context.fillStyle = light ? "#1c1b19" : "#f4f1ea";
+      context.fillText(text, node.x + 12, node.y + 4);
     }
     context.restore();
-  }, [graph, hover, size]);
+  }, [graph, hover, selected, size]);
 
-  function toWorld(clientX: number, clientY: number) {
+  function world(clientX: number, clientY: number) {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
-    const x = (clientX - rect.left - size.width / 2 - view.current.x) / view.current.scale;
-    const y = (clientY - rect.top - size.height / 2 - view.current.y) / view.current.scale;
-    return { x, y };
+    return {
+      x: (clientX - rect.left - size.width / 2 - view.current.x) / view.current.scale,
+      y: (clientY - rect.top - size.height / 2 - view.current.y) / view.current.scale,
+    };
   }
 
-  function redraw() {
-    setSize((current) => ({ ...current }));
-  }
+  const picked = graph.nodes.find((node) => node.id === selected);
 
-  if (library.folders.length === 0 && library.items.length === 0) {
-    return <p className="text-sm text-muted-foreground">没有可以画成图谱的收藏夹或条目。</p>;
-  }
+  if (library.folders.length === 0) return <p className="text-sm text-[var(--muted)]">没有可以连成图的收藏。</p>;
 
   return (
     <div className="space-y-3">
-      <div ref={wrapRef} className="overflow-hidden rounded-[var(--radius)] border border-[var(--line)]">
+      <div ref={wrapRef} className="overflow-hidden rounded-2xl border border-[var(--line)]">
         <canvas
           ref={canvasRef}
-          style={{ width: size.width, height: size.height, cursor: "grab" }}
+          style={{ width: "100%", height: size.height, cursor: "grab" }}
           aria-label="知识图谱"
           onPointerDown={(event) => {
             drag.current = { x: event.clientX, y: event.clientY, vx: view.current.x, vy: view.current.y };
@@ -187,19 +246,34 @@ export function GraphView({ library, hierarchy }: { library: LibrarySnapshot; hi
             if (drag.current) {
               view.current.x = drag.current.vx + event.clientX - drag.current.x;
               view.current.y = drag.current.vy + event.clientY - drag.current.y;
-              redraw();
+              setSize((current) => ({ ...current }));
               return;
             }
-            const point = toWorld(event.clientX, event.clientY);
-            const found = graph.nodes.find((node) => (node.x - point.x) ** 2 + (node.y - point.y) ** 2 < 140);
-            setHover(found?.label ?? "");
+            const point = world(event.clientX, event.clientY);
+            const found = graph.nodes.find((node) => (node.x - point.x) ** 2 + (node.y - point.y) ** 2 < (node.kind === "folder" ? 200 : 80));
+            setHover(found?.id ?? "");
           }}
-          onPointerUp={() => {
+          onPointerUp={(event) => {
+            const moved = drag.current && Math.hypot(event.clientX - drag.current.x, event.clientY - drag.current.y) > 4;
             drag.current = null;
+            if (moved) return;
+            const point = world(event.clientX, event.clientY);
+            const found = graph.nodes.find((node) => (node.x - point.x) ** 2 + (node.y - point.y) ** 2 < (node.kind === "folder" ? 200 : 80));
+            if (found) setSelected(found.id);
           }}
         />
       </div>
-      <p className="text-xs text-muted-foreground">{hover ? `当前：${hover}` : "把指针移到节点上看标题。"}</p>
+      <p className="text-xs text-[var(--muted)]">收藏夹始终有名字。悬停一个夹，会亮出它里面的条目。点一下打开正文。</p>
+      {picked && (
+        <article className="rounded-2xl border border-[var(--line)] px-4 py-3 text-sm">
+          <h3 className="font-medium">{picked.label}</h3>
+          {picked.summary.trim() ? <p className="mt-2 line-clamp-4 leading-6 text-[var(--muted)]">{picked.summary}</p> : null}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[var(--muted)]">
+            <ZhihuLink url={picked.url} />
+            <span>{picked.time == null ? "" : formatShanghai(picked.time)}</span>
+          </div>
+        </article>
+      )}
     </div>
   );
 }
