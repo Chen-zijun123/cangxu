@@ -167,16 +167,37 @@ export async function summarizeOne(title: string, excerpt: string): Promise<{ la
   }
 }
 
-export async function generateLogicChain(snapshot: LibrarySnapshot): Promise<{
-  label: string;
-  chain: { title: string; nodes: { kind: "folder" | "item"; ref: string }[]; edges: { from: string; to: string; kind: "sequence" | "adjacent" }[] } | null;
-}> {
-  const env = llmEnv();
-  if (!env) return { label: "未调用模型", chain: null };
-  const catalog = {
-    folders: snapshot.folders.slice(0, 40).map((folder) => ({ ref: folder.urlToken, title: folder.title })),
-    items: snapshot.items.slice(0, 40).map((item) => ({ ref: item.id, title: item.title })),
+type GeneratedNode = { kind: "item"; ref: string };
+type GeneratedEdge = { from: string; to: string };
+
+function readGenerated(parsed: unknown): { title: string; summary: string; nodes: GeneratedNode[]; edges: GeneratedEdge[] } | null {
+  if (!parsed || typeof parsed !== "object") return null;
+  const record = parsed as { title?: unknown; summary?: unknown; nodes?: unknown; edges?: unknown };
+  const title = typeof record.title === "string" && record.title.trim() ? record.title.trim() : "模型整理的一条链";
+  const summary = typeof record.summary === "string" ? record.summary.trim() : "";
+  const nodes = Array.isArray(record.nodes) ? record.nodes : [];
+  const edges = Array.isArray(record.edges) ? record.edges : [];
+  return {
+    title,
+    summary,
+    nodes: nodes
+      .filter((node): node is { kind?: string; ref?: string } => Boolean(node) && typeof node === "object")
+      .filter((node) => node.kind === "item" && typeof node.ref === "string")
+      .map((node) => ({ kind: "item" as const, ref: node.ref as string })),
+    edges: edges
+      .filter((edge): edge is { from?: string; to?: string } => Boolean(edge) && typeof edge === "object")
+      .filter((edge) => typeof edge.from === "string" && typeof edge.to === "string")
+      .map((edge) => ({ from: edge.from as string, to: edge.to as string })),
   };
+}
+
+async function askModel(snapshot: LibrarySnapshot, system: string, template: string) {
+  const env = llmEnv();
+  if (!env) return { label: "未调用模型", parsed: null as unknown };
+  const catalog = {
+    items: snapshot.items.slice(0, 40).map((item) => ({ ref: item.id, title: item.title, summary: item.summary.slice(0, 80) })),
+  };
+  const instruction = template.trim().slice(0, 2000);
   try {
     const response = await fetch(endpoint(env.base), {
       method: "POST",
@@ -189,42 +210,49 @@ export async function generateLogicChain(snapshot: LibrarySnapshot): Promise<{
         response_format: { type: "json_object" },
         temperature: 0.2,
         messages: [
-          {
-            role: "system",
-            content:
-              "只输出一个 JSON 对象，描述一条逻辑链。nodes 用 kind=folder 或 item，ref 必须来自输入。edges.kind 只能是 sequence 或 adjacent。不要把没有先后的关系画成 sequence。不要做成从小学到大学的总树。不要输出密钥。",
-          },
-          { role: "user", content: JSON.stringify(catalog) },
+          { role: "system", content: system },
+          { role: "user", content: JSON.stringify({ catalog, template: instruction }) },
         ],
       }),
       cache: "no-store",
       signal: AbortSignal.timeout(25_000),
     });
-    if (!response.ok) return { label: "模型调用失败，已保留规则链", chain: null };
+    if (!response.ok) return { label: "模型调用失败，未生成", parsed: null };
     const json = (await response.json()) as { choices?: { message?: { content?: unknown } }[] };
     const content = json.choices?.[0]?.message?.content;
     const parsed = typeof content === "string" ? JSON.parse(content) : content;
-    if (!parsed || typeof parsed !== "object") return { label: "模型结果不能用，已保留规则链", chain: null };
-    const title = typeof (parsed as { title?: unknown }).title === "string" ? (parsed as { title: string }).title : "模型整理的一条链";
-    const nodes = Array.isArray((parsed as { nodes?: unknown }).nodes) ? (parsed as { nodes: { kind?: string; ref?: string }[] }).nodes : [];
-    const edges = Array.isArray((parsed as { edges?: unknown }).edges) ? (parsed as { edges: { from?: string; to?: string; kind?: string }[] }).edges : [];
-    return {
-      label: "已调用模型",
-      chain: {
-        title,
-        nodes: nodes
-          .filter((node) => (node.kind === "folder" || node.kind === "item") && typeof node.ref === "string")
-          .map((node) => ({ kind: node.kind as "folder" | "item", ref: node.ref as string })),
-        edges: edges
-          .filter((edge) => typeof edge.from === "string" && typeof edge.to === "string")
-          .map((edge) => ({
-            from: edge.from as string,
-            to: edge.to as string,
-            kind: edge.kind === "adjacent" ? "adjacent" : "sequence",
-          })),
-      },
-    };
+    return { label: "已调用模型", parsed };
   } catch {
-    return { label: "模型调用失败，已保留规则链", chain: null };
+    return { label: "模型调用失败，未生成", parsed: null };
   }
+}
+
+export async function generateLogicChain(snapshot: LibrarySnapshot, template = ""): Promise<{
+  label: string;
+  chain: { title: string; summary: string; nodes: GeneratedNode[]; edges: GeneratedEdge[] } | null;
+}> {
+  const result = await askModel(
+    snapshot,
+    "只输出一个 JSON 对象，描述一条逻辑链。nodes 只用 kind=item，ref 必须来自输入的条目。edges.from 和 edges.to 使用这些 ref。summary 用一句话。不要输出密钥，不要编造输入里没有的条目。",
+    template,
+  );
+  if (!result.parsed) return { label: result.label, chain: null };
+  const chain = readGenerated(result.parsed);
+  if (!chain || chain.nodes.length < 2) return { label: "模型结果不能用，未生成", chain: null };
+  return { label: result.label, chain };
+}
+
+export async function generateGraphSketch(snapshot: LibrarySnapshot, template = ""): Promise<{
+  label: string;
+  graph: { nodes: GeneratedNode[]; edges: GeneratedEdge[] } | null;
+}> {
+  const result = await askModel(
+    snapshot,
+    "只输出一个 JSON 对象，描述一张知识图谱。nodes 只用 kind=item，ref 必须来自输入的条目。edges 是这些 ref 之间的直线关系。不要输出密钥，不要编造输入里没有的条目。",
+    template,
+  );
+  if (!result.parsed) return { label: result.label, graph: null };
+  const graph = readGenerated(result.parsed);
+  if (!graph || graph.nodes.length < 2) return { label: "模型结果不能用，未生成", graph: null };
+  return { label: result.label, graph: { nodes: graph.nodes, edges: graph.edges } };
 }
