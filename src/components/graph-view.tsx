@@ -8,11 +8,14 @@ import { ItemPicker } from "@/components/item-picker";
 import { includesText, SearchField } from "@/components/search-field";
 import { ZhihuLink } from "@/components/zhihu-link";
 import { EMPTY_GRAPH, GRAPH_KEY, readGraph, subscribeKey, uid, writeGraph, type BoardNode, type GraphEdge, type LineStyle } from "@/lib/board-store";
+import { seedGraph } from "@/lib/graph-seed";
 import type { HierarchyResult, LibrarySnapshot } from "@/lib/types";
 
 function subscribeGraph(onChange: () => void) {
   return subscribeKey(GRAPH_KEY, onChange);
 }
+
+const SEED_VERSION = 3;
 
 function useGraph() {
   return useSyncExternalStore(subscribeGraph, readGraph, () => EMPTY_GRAPH);
@@ -37,10 +40,15 @@ export function GraphView({ library, hierarchy }: { library: LibrarySnapshot; hi
   const [rubber, setRubber] = useState<{ from: string; x: number; y: number } | null>(null);
   const [rewire, setRewire] = useState<{ id: string; end: "from" | "to"; x: number; y: number } | null>(null);
   const [menu, setMenu] = useState<{ kind: "node" | "edge"; id: string; x: number; y: number } | null>(null);
-  const [note, setNote] = useState(library.llmConfigured ? "模型可用" : "未调用模型。可以手动建图，生成暂不可用。");
-  const [busy, setBusy] = useState(false);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const rightGesture = useRef<{ linking: boolean } | null>(null);
+
+  useEffect(() => {
+    const current = readGraph();
+    if (current.nodes.length > 0 && (current.seed === SEED_VERSION || current.nodes.some((node) => !node.id.startsWith("seed-")))) return;
+    const seeded = seedGraph(hierarchy, library);
+    if (seeded.nodes.length > 0) writeGraph({ ...seeded, seed: SEED_VERSION });
+  }, [hierarchy, library]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -87,7 +95,7 @@ export function GraphView({ library, hierarchy }: { library: LibrarySnapshot; hi
           b.y -= (b.y - a.y) * 0.01;
         }
         for (const node of next) {
-          node.x = Math.min(760, Math.max(48, node.x));
+          node.x = Math.min(820, Math.max(48, node.x));
           node.y = Math.min(460, Math.max(48, node.y));
         }
         const latest = readGraph();
@@ -204,45 +212,6 @@ export function GraphView({ library, hierarchy }: { library: LibrarySnapshot; hi
     window.addEventListener("pointerup", up);
   }
 
-  async function generate() {
-    if (!library.llmConfigured) {
-      setNote("未调用模型。可以手动建图，生成暂不可用。");
-      return;
-    }
-    setBusy(true);
-    try {
-      const response = await fetch("/api/logic", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "graph" }),
-      });
-      const data = (await response.json()) as { label?: string; graph?: { nodes?: { ref?: string }[]; edges?: { from?: string; to?: string }[] } | null };
-      setNote(data.label || "未生成");
-      const raw = data.graph;
-      if (!raw?.nodes) return;
-      const created: BoardNode[] = [];
-      const byRef = new Map<string, string>();
-      raw.nodes.forEach((node, index) => {
-        const item = library.items.find((entry) => entry.id === node.ref);
-        if (!item || !node.ref) return;
-        const id = uid("g");
-        const angle = (index / Math.max(raw.nodes?.length ?? 1, 1)) * Math.PI * 2;
-        created.push({ id, x: 420 + Math.cos(angle) * 160, y: 260 + Math.sin(angle) * 120, title: item.title, note: "", kind: "item", ref: item.id, url: item.url });
-        byRef.set(node.ref, id);
-      });
-      const createdEdges = (raw.edges ?? []).flatMap((edge) => {
-        const from = byRef.get(edge.from ?? "");
-        const to = byRef.get(edge.to ?? "");
-        return from && to ? [{ id: uid("e"), from, to, note: "", style: "solid" as const }] : [];
-      });
-      writeGraph({ nodes: [...board.nodes, ...created], edges: [...board.edges, ...createdEdges] });
-    } catch {
-      setNote("模型调用失败，未生成");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const picked = board.nodes.find((node) => selected?.kind === "node" && node.id === selected.id);
   const menuNode = board.nodes.find((node) => menu?.kind === "node" && node.id === menu.id);
   const menuEdge = board.edges.find((edge) => menu?.kind === "edge" && edge.id === menu.id);
@@ -258,10 +227,6 @@ export function GraphView({ library, hierarchy }: { library: LibrarySnapshot; hi
         <button type="button" className="pill" aria-pressed={pick} onClick={() => setPick((current) => !current)}>
           加入收藏条目
         </button>
-        <button type="button" className="pill" disabled={!library.llmConfigured || busy} onClick={() => void generate()}>
-          {busy ? "生成中…" : "生成"}
-        </button>
-        <span className="text-xs text-[var(--muted)]">{note}</span>
       </div>
       {pick && <ItemPicker library={library} hierarchy={hierarchy} taken={new Set(board.nodes.map((node) => node.ref).filter(Boolean))} onPick={addItem} />}
       {query.trim() && board.nodes.every((node) => !includesText(node.title, query) && !includesText(node.note, query)) && <p className="text-sm text-[var(--muted)]">没有匹配的内容</p>}
@@ -408,15 +373,15 @@ export function GraphView({ library, hierarchy }: { library: LibrarySnapshot; hi
                 }}
               >
                 <circle r={hover === node.id || picked?.id === node.id ? 16 : 12} className={picked?.id === node.id ? "fill-[var(--press)]" : "fill-[var(--ink)]"} />
-                <text x="18" y="4" className="fill-[var(--ink)] text-[13px]">
-                  {node.title.slice(0, 16)}
+                <text x="0" y="30" textAnchor="middle" className="pointer-events-none fill-[var(--ink)] text-[13px]">
+                  {(node.label ?? node.title).slice(0, 8)}
                 </text>
               </g>
             );
           })}
         </svg>
         <FullscreenToggle full={full} onToggle={() => setFull((current) => !current)} className="absolute right-3 top-3 z-20" />
-        {board.nodes.length === 0 && <p className="absolute left-4 top-4 text-sm text-[var(--muted)]">还没有节点。可以新建、从收藏加入，或在配置模型后生成。</p>}
+        {board.nodes.length === 0 && <p className="absolute left-4 top-4 text-sm text-[var(--muted)]">还没有节点。可以新建节点，或从收藏里加入。</p>}
       </div>
       {picked && (
         <div className="grid gap-2 text-sm sm:grid-cols-2">

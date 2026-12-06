@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { acceptLlmTopics, buildHierarchy } from "@/lib/hierarchy";
+import { seedGraph } from "@/lib/graph-seed";
 import { buildSnapshot } from "@/lib/library";
 import { formatShanghai, parseShanghaiLocal, parseZhihuTime } from "@/lib/time";
 import { fixtureFolderTitles, readFixtureCollections, readFixtureContents, readFixtureFavlists } from "@/lib/zhihu/fixtures";
@@ -141,6 +142,24 @@ describe("主题与时间线分开", () => {
       ],
     });
     assert.equal(rejected, null);
+  });
+});
+
+describe("知识图谱", () => {
+  it("知识图谱进来就有图，主题、条目和收藏夹都连在链上", async () => {
+    const snapshot = await sampleLibrary();
+    const board = seedGraph(buildHierarchy(snapshot), snapshot);
+    assert.equal(board.nodes.length, 20);
+    assert.equal(board.edges.length, 16);
+    const ids = new Set(board.nodes.map((node) => node.id));
+    for (const edge of board.edges) {
+      assert.ok(ids.has(edge.from) && ids.has(edge.to));
+    }
+    assert.ok(board.nodes.every((node) => node.x >= 48 && node.x <= 760 && node.y >= 48 && node.y <= 460));
+    assert.equal(board.nodes.find((node) => node.id === "seed-hub-philosophy")?.title, "哲学");
+    const head = board.nodes.find((node) => node.id === "seed-philosophy-0");
+    assert.equal(head?.kind, "item");
+    assert.ok(snapshot.items.some((item) => item.id === head?.ref));
   });
 });
 

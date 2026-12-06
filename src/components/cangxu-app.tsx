@@ -1,54 +1,21 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, type CSSProperties } from "react";
 
 import { EntriesView } from "@/components/entries-view";
-import { FoldersView } from "@/components/folders-view";
-import { GraphView } from "@/components/graph-view";
-import { LogicView } from "@/components/logic-view";
-import { TreeView } from "@/components/tree-view";
+import { SettingsMenu } from "@/components/settings-menu";
+import { StarlitStage } from "@/components/starlit-stage";
 import type { HierarchyResult, LibrarySnapshot } from "@/lib/types";
 
-type Section = "folders" | "entries" | "tree" | "logic" | "graph";
-type Appearance = "light" | "dark" | "bloom";
+type Section = "folders" | "entries" | "graph";
 
 const SECTIONS: { id: Section; label: string }[] = [
-  { id: "folders", label: "收藏夹" },
+  { id: "folders", label: "书架" },
   { id: "entries", label: "条目" },
-  { id: "tree", label: "层级结构" },
-  { id: "logic", label: "逻辑链" },
-  { id: "graph", label: "知识图谱" },
+  { id: "graph", label: "书海" },
 ];
 
-function readAppearance(): Appearance {
-  const mode = document.documentElement.dataset.mode;
-  return mode === "dark" || mode === "bloom" ? mode : "light";
-}
-
-function subscribeAppearance(onChange: () => void) {
-  window.addEventListener("cangxu-appearance", onChange);
-  return () => window.removeEventListener("cangxu-appearance", onChange);
-}
-
-function setAppearance(mode: Appearance) {
-  document.documentElement.dataset.mode = mode;
-  localStorage.setItem("cangxu-appearance", mode);
-  window.dispatchEvent(new Event("cangxu-appearance"));
-}
-
-function AppearanceButtons() {
-  const mode = useSyncExternalStore(subscribeAppearance, readAppearance, () => "light" as Appearance);
-  return (
-    <>
-      <button type="button" className="tap rounded px-2 py-1 text-sm text-[var(--muted)]" onClick={() => setAppearance(mode === "dark" ? "light" : "dark")}>
-        深浅
-      </button>
-      <button type="button" className={`tap rounded px-2 py-1 text-sm ${mode === "bloom" ? "text-[var(--press)]" : "text-[var(--muted)]"}`} onClick={() => setAppearance(mode === "bloom" ? "light" : "bloom")}>
-        蓝粉
-      </button>
-    </>
-  );
-}
+const MAIN_SECTIONS = SECTIONS.filter((entry) => entry.id === "folders" || entry.id === "graph");
 
 async function readJson(response: Response): Promise<{ ok: boolean; data: unknown }> {
   const data = (await response.json().catch(() => ({}))) as unknown;
@@ -69,7 +36,6 @@ export function CangxuApp() {
   const [error, setError] = useState<string | null>(null);
   const [library, setLibrary] = useState<LibrarySnapshot | null>(null);
   const [hierarchy, setHierarchy] = useState<HierarchyResult | null>(null);
-  const [hierarchyError, setHierarchyError] = useState<string | null>(null);
   const [section, setSection] = useState<Section>("folders");
 
   async function loadLibrary(source: "auto" | "fixture", refresh: boolean) {
@@ -89,11 +55,9 @@ export function CangxuApp() {
     const hierarchyResult = await readJson(await fetch(`/api/hierarchy${suffix}`, { cache: "no-store" }));
     if (!hierarchyResult.ok) {
       setHierarchy(null);
-      setHierarchyError(errorFrom(hierarchyResult.data, "层级没有整理出来。"));
       return;
     }
     setHierarchy(hierarchyResult.data as HierarchyResult);
-    setHierarchyError(null);
   }
 
   async function start(source: "auto" | "fixture") {
@@ -132,88 +96,232 @@ export function CangxuApp() {
   }
 
   const sectionLabel = SECTIONS.find((entry) => entry.id === section)?.label ?? "";
+  const isStage = section === "folders" || section === "graph";
+
+  const immersive = started && isStage;
+  const shellStyle = !started || immersive
+    ? ({
+        "--ink": "#f4f1ea",
+        "--muted": "#a8a399",
+        "--line": "rgba(255,255,255,0.14)",
+        "--panel": "#121110",
+        "--press": "#f4f1ea",
+        "--press-ink": "#141311",
+        "--destructive": "#e08a7a",
+      } as CSSProperties)
+    : undefined;
+
+  const stageMode = section === "graph" ? "graph" : "folders";
+
+  if (!started) {
+    return (
+      <div
+        className="relative flex min-h-screen w-full items-center justify-center overflow-y-auto bg-[#050505] px-5 py-12 text-[#f4f1ea] sm:py-16"
+        style={shellStyle}
+      >
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-cover"
+          style={{
+            backgroundImage: "url('/library-dome.jpg')",
+            backgroundPosition: "center 34%",
+            filter: "blur(1.5px) brightness(0.72)",
+          }}
+        />
+        <div
+          aria-hidden
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(2,3,8,0.82) 0%, rgba(2,3,8,0.32) 46%, rgba(2,3,8,0.9) 100%)",
+          }}
+        />
+        <div
+          aria-hidden
+          className="absolute inset-0"
+          style={{
+            background: "radial-gradient(circle at 50% 43%, rgba(216,196,137,0.08), transparent 52%)",
+          }}
+        />
+
+        <header className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-4 px-5 py-4 sm:px-8">
+          <p className="brand-name text-2xl tracking-[0.12em] text-[#f4f1ea]">藏序</p>
+          <SettingsMenu
+            browseSection={null}
+            browseHint="还没进入时，会先用本地样例打开"
+            onBrowse={(next) => {
+              setSection(next);
+              void start("fixture");
+            }}
+          />
+        </header>
+
+        <main className="relative z-10 w-full max-w-[430px]">
+          <div className="rounded-[26px] border border-white/10 bg-[rgba(6,6,10,0.58)] p-7 shadow-[0_35px_110px_rgba(0,0,0,0.7)] backdrop-blur-xl sm:p-9">
+            <p className="text-[9.5px] tracking-[0.38em] text-[rgba(216,196,137,0.6)]">THE STARLIT LIBRARY</p>
+            <h1 className="brand-name mt-5 text-[32px] leading-tight tracking-[0.08em] text-[#f4f1ea]">
+              进入藏书楼
+            </h1>
+            <p className="mt-3 text-[12.5px] leading-6 text-white/50">藏器待时，序守我思</p>
+            <div className="mt-7 h-px w-10 bg-[rgba(216,196,137,0.5)]" />
+
+            <form
+              className="mt-7 flex flex-col gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void start("auto");
+              }}
+            >
+              <label className="text-[9.5px] tracking-[0.22em] text-white/35" htmlFor="access-key">
+                访问密钥
+              </label>
+              <input
+                id="access-key"
+                type="password"
+                autoComplete="off"
+                value={key}
+                placeholder="知乎开放平台 Access Secret"
+                onChange={(event) => setKey(event.target.value)}
+                className="h-12 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-[13px] text-white outline-none transition placeholder:text-white/25 focus:border-[rgba(216,196,137,0.55)] focus:bg-white/[0.06]"
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                className="mt-2 h-12 rounded-xl bg-[#e9e1cf] text-[13px] tracking-[0.14em] text-[#171510] transition hover:bg-[#f4eddf] disabled:opacity-60"
+              >
+                {loading ? "正在呈现…" : "开始呈现"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void start("fixture")}
+                className="mt-2 self-center text-[11px] tracking-[0.08em] text-white/40 transition hover:text-white/80"
+              >
+                先逛本地样例 →
+              </button>
+            </form>
+
+            {error && (
+              <div className="mt-5 text-[11.5px] leading-6 text-[#e08a7a]" role="alert">
+                <p>{error}</p>
+                <button
+                  type="button"
+                  onClick={() => void start("fixture")}
+                  className="mt-1 text-white/50 underline underline-offset-4 hover:text-white/80"
+                >
+                  用本地样例预览
+                </button>
+              </div>
+            )}
+
+            <p className="mt-8 border-t border-white/[0.08] pt-4 text-[9.5px] leading-5 tracking-[0.08em] text-white/25">
+              密钥只用于本次会话读取你授权的收藏夹，不会回显，也不爬取公开页面。
+            </p>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (immersive && library) {
+    return (
+      <div className="relative h-screen w-full overflow-hidden bg-[#050505] text-[#f4f1ea]" style={shellStyle}>
+        <div className="absolute inset-0 flex">
+          <StarlitStage
+            library={library}
+            mode={stageMode}
+            onModeChange={setSection}
+            hierarchy={hierarchy}
+            fullBleed
+          />
+        </div>
+
+        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-4 px-5 py-4 sm:px-8">
+          <button
+            type="button"
+            className="pointer-events-auto brand-name text-2xl text-[#f4f1ea]"
+            onClick={() => setStarted(false)}
+          >
+            藏序
+          </button>
+          <div className="pointer-events-auto">
+            <SettingsMenu
+              browseSection={section === "folders" ? "folders" : null}
+              onBrowse={setSection}
+              onClearKey={() => void clearKey()}
+            />
+          </div>
+        </header>
+
+        <nav className="absolute left-5 top-[62px] z-30 flex flex-wrap gap-2 sm:left-8">
+          {MAIN_SECTIONS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              className="pill backdrop-blur-sm"
+              aria-pressed={section === entry.id}
+              onClick={() => setSection(entry.id)}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </nav>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen px-3 py-4 sm:px-6 sm:py-8">
-      <div className="frame module mx-auto flex min-h-[calc(100vh-2rem)] w-full max-w-5xl flex-col px-5 py-6 sm:min-h-[calc(100vh-4rem)] sm:px-10 sm:py-8">
-        {!started && (
-          <main className="flex flex-1 flex-col">
-            <div className="flex justify-end gap-4">
-              <AppearanceButtons />
-            </div>
-            <div className="flex flex-1 flex-col items-center justify-center pb-16">
-              <h1 className="brand-name text-5xl sm:text-6xl">藏序</h1>
-              <p className="mt-4 text-sm text-[var(--muted)]">收藏已经很多，缺的是顺序。</p>
-              <form
-                className="mt-14 flex w-full max-w-md flex-col gap-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void start("auto");
-                }}
-              >
-                <label className="sr-only" htmlFor="access-key">
-                  请输入你的 API key
-                </label>
-                <input
-                  id="access-key"
-                  type="password"
-                  autoComplete="off"
-                  value={key}
-                  placeholder="请输入你的 API key"
-                  onChange={(event) => setKey(event.target.value)}
-                  className="h-12 rounded-2xl border border-[var(--ink)] bg-transparent px-4 text-sm outline-none"
-                />
-                <button type="submit" disabled={loading} className="h-12 rounded-2xl border border-[var(--ink)] text-base">
-                  {loading ? "正在呈现…" : "开始呈现"}
-                </button>
-              </form>
-              {error && (
-                <div className="mt-6 max-w-md text-center text-sm" role="alert">
-                  <p className="text-[var(--destructive)]">{error}</p>
-                  <button type="button" className="mt-3 text-[var(--muted)] underline-offset-2 hover:underline" onClick={() => void start("fixture")}>
-                    用本地样例预览
-                  </button>
-                </div>
-              )}
-            </div>
-          </main>
-        )}
-
+    <div className={immersive ? "min-h-screen bg-[#050505] text-[#f4f1ea]" : "min-h-screen px-3 py-4 sm:px-6 sm:py-8"}>
+      <div
+        className={
+          immersive
+            ? "mx-auto flex h-screen w-full flex-col px-4 py-4 sm:px-8 sm:py-5"
+            : "frame module mx-auto flex min-h-[calc(100vh-2rem)] w-full max-w-5xl flex-col px-5 py-6 sm:min-h-[calc(100vh-4rem)] sm:px-10 sm:py-8"
+        }
+        style={shellStyle}
+      >
         {started && library && (
           <div className="flex flex-1 flex-col">
-            <header className="flex items-start justify-between gap-4">
+            <header className="flex items-start justify-between gap-4 px-1">
               <button type="button" className="brand-name text-2xl" onClick={() => setStarted(false)}>
                 藏序
               </button>
               <div className="flex items-center gap-4">
-                <button type="button" className="tap rounded px-2 py-1 text-sm text-[var(--muted)]" onClick={() => void clearKey()}>
-                  清除本次密钥
-                </button>
-                <AppearanceButtons />
+                <SettingsMenu
+                  browseSection={section === "folders" || section === "entries" ? section : null}
+                  onBrowse={setSection}
+                  onClearKey={() => void clearKey()}
+                />
               </div>
             </header>
-            <nav className="mt-8 flex flex-wrap gap-2">
-              {SECTIONS.map((entry) => (
+            <nav className={immersive ? "mt-5 flex flex-wrap gap-2 px-1" : "mt-8 flex flex-wrap gap-2"}>
+              {MAIN_SECTIONS.map((entry) => (
                 <button key={entry.id} type="button" className="pill" aria-pressed={section === entry.id} onClick={() => setSection(entry.id)}>
                   {entry.label}
                 </button>
               ))}
             </nav>
-            <section className="mt-8 flex flex-1 flex-col">
-              <div className="mb-4">
-                <h1 className="text-lg font-medium">{sectionLabel}</h1>
-                <p className="mt-1 text-sm text-[var(--muted)]">
-                  {library.folders.length} 个收藏夹 · {library.fullItemCount} 条内容 · {library.mode === "live" ? "已授权账号" : "本地样例"}
-                  {hierarchy ? ` · ${hierarchy.label}` : ""}
-                </p>
-              </div>
-              <div className="flex flex-1 flex-col">
-                {section === "folders" && <FoldersView library={library} />}
-                {section === "entries" && <EntriesView library={library} />}
-                {section === "tree" && <TreeView library={library} hierarchy={hierarchy} error={hierarchyError} />}
-                {section === "logic" && <LogicView library={library} hierarchy={hierarchy} error={hierarchyError} />}
-                {section === "graph" && <GraphView library={library} hierarchy={hierarchy} />}
-              </div>
+            <section className={immersive ? "mt-4 flex min-h-0 flex-1 flex-col" : "mt-8 flex flex-1 flex-col"}>
+              {isStage ? (
+                <StarlitStage
+                  library={library}
+                  mode={section}
+                  onModeChange={setSection}
+                  hierarchy={hierarchy}
+                  fullBleed={immersive}
+                />
+              ) : (
+                <>
+                  <div className="mb-4">
+                    <h1 className="text-lg font-medium">{sectionLabel}</h1>
+                    <p className="mt-1 text-sm text-[var(--muted)]">
+                      {library.folders.length} 个收藏夹 · {library.fullItemCount} 条内容
+                    </p>
+                  </div>
+                  <div className="flex flex-1 flex-col">
+                    <EntriesView library={library} />
+                  </div>
+                </>
+              )}
             </section>
           </div>
         )}

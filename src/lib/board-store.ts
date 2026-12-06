@@ -6,6 +6,8 @@ export type BoardNode = {
   y: number;
   title: string;
   note: string;
+  /** Short text drawn on the canvas; falls back to title when missing. */
+  label?: string;
   kind: "blank" | "item";
   ref: string;
   url: string;
@@ -46,7 +48,7 @@ export type LogicBoard = {
 
 export type GraphEdge = { id: string; from: string; to: string; note: string; style?: LineStyle };
 
-export type GraphBoard = { nodes: BoardNode[]; edges: GraphEdge[] };
+export type GraphBoard = { nodes: BoardNode[]; edges: GraphEdge[]; seed?: number };
 
 export const LOGIC_KEY = "cangxu-logic-board";
 export const GRAPH_KEY = "cangxu-graph-board";
