@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { SearchField } from "@/components/search-field";
 import { ZhihuLink } from "@/components/zhihu-link";
+import { formatShanghai } from "@/lib/time";
 import type { HierarchyResult, LibraryItem, LibrarySnapshot } from "@/lib/types";
 
 type MindNode = {
@@ -97,6 +99,25 @@ function measure(node: MindNode, expanded: (id: string) => boolean): number {
   return Math.max(NODE_H, inner + GAP_Y * (node.children.length - 1));
 }
 
+function findNode(node: MindNode, id: string): MindNode | null {
+  if (node.id === id) return node;
+  for (const child of node.children) {
+    const found = findNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function selfHit(node: MindNode, needle: string) {
+  if (!needle) return false;
+  return node.label.toLowerCase().includes(needle) || node.summary.toLowerCase().includes(needle);
+}
+
+function branchHit(node: MindNode, needle: string): boolean {
+  if (selfHit(node, needle)) return true;
+  return node.children.some((child) => branchHit(child, needle));
+}
+
 function place(
   node: MindNode,
   x: number,
@@ -143,7 +164,9 @@ export function TreeView({
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 24, y: 24 });
   const [full, setFull] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
   const tree = useMemo(() => (hierarchy ? buildTree(library, hierarchy) : null), [library, hierarchy]);
@@ -159,12 +182,20 @@ export function TreeView({
     };
     board.addEventListener("wheel", onWheel, { passive: false });
     return () => board.removeEventListener("wheel", onWheel);
-  }, [full, boardReady, panelOpen]);
+  }, [full, boardReady, mapOpen]);
 
   if (error) return <p className="text-sm text-[var(--destructive)]">{error}</p>;
   if (!hierarchy || !tree) return <p className="text-sm text-[var(--muted)]">层级还没有整理出来。</p>;
 
-  const expanded = (id: string) => open[id] ?? (id === "root" || hierarchy.topics.some((topic) => topic.id === id) || id === "flagged");
+  const needle = query.trim().toLowerCase();
+  const anyHit = !needle || branchHit(tree, needle);
+  const expanded = (id: string) => {
+    if (needle) {
+      const node = findNode(tree, id);
+      if (node?.children.some((child) => branchHit(child, needle))) return true;
+    }
+    return open[id] ?? (id === "root" || hierarchy.topics.some((topic) => topic.id === id) || id === "flagged");
+  };
   const placed: Placed[] = [];
   place(tree, 0, 0, expanded, null, placed);
   const width = Math.max(...placed.map((node) => node.x)) + NODE_W + 40;
@@ -215,7 +246,7 @@ export function TreeView({
           )}
           <button
             type="button"
-            className={`min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-sm ${selectedId === node.id ? "bg-[var(--panel-raised)]" : ""}`}
+            className={`min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-sm ${selectedId === node.id ? "bg-[var(--panel-raised)]" : ""} ${needle && selfHit(node, needle) ? "font-medium" : ""}`}
             onClick={() => focusNode(node.id)}
           >
             {node.label}
@@ -223,42 +254,27 @@ export function TreeView({
         </div>
         {isOpen && node.children.length > 0 && (
           <ul>
-            {node.children.map((child) => (
-              <Outline key={child.id} node={child} depth={depth + 1} />
-            ))}
+            {node.children
+              .filter((child) => !needle || branchHit(child, needle))
+              .map((child) => (
+                <Outline key={child.id} node={child} depth={depth + 1} />
+              ))}
           </ul>
         )}
       </li>
     );
   }
 
-  if (!panelOpen && !full) {
-    return (
-      <button type="button" className="pill" onClick={() => setPanelOpen(true)}>
-        目录
-      </button>
-    );
-  }
-
-  return (
-    <div className={full ? "fixed inset-0 z-50 flex bg-[var(--panel)]" : "flex gap-3"}>
-      {!full && (
-        <aside className="flex max-h-[68vh] w-56 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--line)]">
-          <div className="flex items-center justify-between border-b border-[var(--line)] px-3 py-2 text-sm">
-            <span>目录</span>
-            <button type="button" className="text-xs text-[var(--muted)]" onClick={() => setPanelOpen(false)}>
+  const mapPanel = (
+    <div className={full ? "fixed inset-0 z-50 flex flex-col bg-[var(--panel)] p-4" : ""}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <p className="text-[var(--muted)]">层级导图</p>
+        <div className="flex items-center gap-1">
+          {!full && (
+            <button type="button" className="rounded border border-[var(--line)] px-2 py-0.5 text-xs" onClick={() => setMapOpen(false)}>
               收起
             </button>
-          </div>
-          <ul className="overflow-y-auto p-2">
-            <Outline node={tree} depth={0} />
-          </ul>
-        </aside>
-      )}
-      <div className={full ? "min-w-0 flex-1 p-4" : "min-w-0 flex-1"}>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p className="text-[var(--muted)]">{hierarchy.label}</p>
-        <div className="flex items-center gap-1">
+          )}
           <button type="button" className="rounded border border-[var(--line)] px-2 py-0.5 text-xs" onClick={() => zoomBy(0.85)} aria-label="缩小">
             缩小
           </button>
@@ -273,7 +289,7 @@ export function TreeView({
       </div>
       <div
         ref={boardRef}
-        className={`relative overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel-raised)] ${full ? "h-[calc(100vh-5.5rem)]" : "h-[68vh]"}`}
+        className={`relative overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel-raised)] ${full ? "h-[calc(100vh-5.5rem)]" : "h-80"}`}
         onPointerDown={(event) => {
           if ((event.target as HTMLElement).closest("button")) return;
           drag.current = { x: event.clientX, y: event.clientY, px: pan.x, py: pan.y };
@@ -314,7 +330,9 @@ export function TreeView({
                 title={node.label}
                 onClick={() => setSelectedId(node.id)}
                 className={`h-full min-w-0 flex-1 truncate rounded-xl border bg-[var(--panel)] px-3 text-left text-sm ${
-                  selectedId === node.id ? "border-[var(--ink)]" : "border-[var(--line)]"
+                  selectedId === node.id || (needle && findNode(tree, node.id) && selfHit(findNode(tree, node.id) as MindNode, needle))
+                    ? "border-[var(--ink)]"
+                    : "border-[var(--line)]"
                 }`}
               >
                 {node.label}
@@ -332,21 +350,56 @@ export function TreeView({
             </div>
           ))}
         </div>
-        {selected && selected.id !== "root" && (
-          <aside className="absolute bottom-3 left-3 z-10 max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-3 text-sm shadow-sm">
-            <div className="flex items-start justify-between gap-3">
-              <p className="font-medium leading-6">{selected.label}</p>
-              <button type="button" className="text-xs text-[var(--muted)]" onClick={() => setSelectedId("")}>
-                关闭
+      </div>
+    </div>
+  );
+
+  const summaryItem = selected ? library.items.find((item) => item.id === selected.id) : undefined;
+
+  return (
+    <div className="space-y-4">
+      <SearchField value={query} onChange={setQuery} />
+      {needle && !anyHit && <p className="text-sm text-[var(--muted)]">没有匹配的内容</p>}
+      {mapOpen || full ? mapPanel : (
+        <button type="button" className="pill" onClick={() => setMapOpen(true)}>
+          层级导图
+        </button>
+      )}
+      <div className={outlineOpen ? "flex items-start gap-3" : ""}>
+        {outlineOpen ? (
+          <aside className="flex max-h-80 w-56 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--line)]">
+            <div className="flex items-center justify-between border-b border-[var(--line)] px-3 py-2 text-sm">
+              <span>目录</span>
+              <button type="button" className="text-xs text-[var(--muted)]" onClick={() => setOutlineOpen(false)}>
+                收起
               </button>
             </div>
-            {selected.summary.trim() ? <p className="mt-2 line-clamp-4 leading-6 text-[var(--muted)]">{selected.summary}</p> : null}
-            <div className="mt-2">
-              <ZhihuLink url={selected.url} />
-            </div>
+            <ul className="overflow-y-auto p-2">
+              {needle && !anyHit ? <li className="px-1 py-2 text-sm text-[var(--muted)]">没有匹配的内容</li> : <Outline node={tree} depth={0} />}
+            </ul>
           </aside>
+        ) : (
+          <button type="button" className="pill" onClick={() => setOutlineOpen(true)}>
+            目录
+          </button>
         )}
-      </div>
+        {(outlineOpen || (selected && selected.id !== "root")) && (
+          <article className="min-h-48 min-w-0 flex-1 rounded-2xl border border-[var(--line)] p-4">
+            <h2 className="text-sm text-[var(--muted)]">文章摘要</h2>
+            {selected && selected.id !== "root" ? (
+              <div className="mt-3">
+                <h3 className="font-medium leading-6">{selected.label}</h3>
+                {selected.summary.trim() ? <p className="mt-2 line-clamp-6 text-sm leading-6 text-[var(--muted)]">{selected.summary}</p> : null}
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--muted)]">
+                  <ZhihuLink url={selected.url} />
+                  <time>{formatShanghai(summaryItem?.createdAt ?? null)}</time>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-3 text-sm text-[var(--muted)]">点目录或导图中的一项，这里显示标题和摘要。</p>
+            )}
+          </article>
+        )}
       </div>
     </div>
   );

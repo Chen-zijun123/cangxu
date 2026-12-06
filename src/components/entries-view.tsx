@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { Pager } from "@/components/pager";
+import { includesText, SearchField } from "@/components/search-field";
 import { ZhihuLink } from "@/components/zhihu-link";
 import { formatShanghai } from "@/lib/time";
 import type { LibraryItem, LibrarySnapshot } from "@/lib/types";
@@ -31,12 +32,21 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>("");
   const [page, setPage] = useState(0);
+  const [query, setQuery] = useState("");
 
   const folderName = (token: string, fallback: string) =>
     library.folders.find((folder) => folder.urlToken === token)?.displayName ?? fallback;
 
   const rows = useMemo(() => {
-    const copy = [...library.items];
+    const copy = library.items.filter(
+      (item) =>
+        includesText(item.title, query) ||
+        includesText(item.summary, query) ||
+        includesText(item.contentTypeLabel, query) ||
+        item.memberships.some((membership) =>
+          includesText(library.folders.find((folder) => folder.urlToken === membership.folderToken)?.displayName ?? membership.folderTitle, query),
+        ),
+    );
     copy.sort((a, b) => {
       const left = field === "created" ? a.createdAt : favKey(a);
       const right = field === "created" ? b.createdAt : favKey(b);
@@ -46,7 +56,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
       return dir === "asc" ? left - right : right - left;
     });
     return copy;
-  }, [library.items, field, dir]);
+  }, [library.items, library.folders, field, dir, query]);
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const visibleRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
@@ -76,7 +86,14 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
 
   return (
     <div>
-      <div className="overflow-x-auto">
+      <SearchField
+        value={query}
+        onChange={(value) => {
+          setQuery(value);
+          setPage(0);
+        }}
+      />
+      <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[640px] border-collapse text-sm">
           <thead className="text-left text-xs text-[var(--muted)]">
             <tr>
@@ -161,8 +178,8 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
           </tbody>
         </table>
       </div>
-      {rows.length === 0 && <p className="py-6 text-sm text-[var(--muted)]">没有条目。</p>}
-      <Pager page={safePage} pageCount={pageCount} onPage={setPage} />
+      {rows.length === 0 && <p className="py-6 text-sm text-[var(--muted)]">{query.trim() ? "没有匹配的内容" : "没有条目。"}</p>}
+      {rows.length > 0 && <Pager page={safePage} pageCount={pageCount} onPage={setPage} />}
     </div>
   );
 }

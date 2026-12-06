@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 
+import { includesText, SearchField } from "@/components/search-field";
 import { ZhihuLink } from "@/components/zhihu-link";
 import type { HierarchyResult, LibrarySnapshot } from "@/lib/types";
 
@@ -252,6 +253,7 @@ export function LogicView({
   error: string | null;
 }) {
   const [openId, setOpenId] = useState("");
+  const [query, setQuery] = useState("");
   const storedRaw = useSyncExternalStore(
     subscribeChains,
     () => {
@@ -357,8 +359,13 @@ export function LogicView({
   if (error) return <p className="text-sm text-[var(--destructive)]">{error}</p>;
   if (!hierarchy) return <p className="text-sm text-[var(--muted)]">逻辑链还没有整理出来。</p>;
 
+  const visibleChains = chains.filter(
+    (chain) => includesText(chain.title, query) || includesText(chain.note, query) || chain.nodes.some((node) => includesText(node.label, query)),
+  );
+
   return (
     <div className="space-y-4">
+      <SearchField value={query} onChange={setQuery} />
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <span className="text-[var(--muted)]">{llmNote}</span>
         <button type="button" className="pill" disabled={busy} onClick={() => void askModel()}>
@@ -433,8 +440,9 @@ export function LogicView({
           </button>
         </form>
       )}
+      {visibleChains.length === 0 && <p className="text-sm text-[var(--muted)]">没有匹配的内容</p>}
       <ul className="space-y-3">
-        {chains.map((chain) => {
+        {visibleChains.map((chain) => {
           const expanded = openId === chain.id;
           return (
             <li key={chain.id} className="rounded-2xl border border-[var(--line)]">

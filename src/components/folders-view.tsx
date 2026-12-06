@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { Pager } from "@/components/pager";
+import { includesText, SearchField } from "@/components/search-field";
 import { ZhihuLink } from "@/components/zhihu-link";
 import { formatShanghai } from "@/lib/time";
 import type { LibraryItem, LibrarySnapshot } from "@/lib/types";
@@ -26,16 +27,34 @@ export function FoldersView({ library }: { library: LibrarySnapshot }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(0);
   const [cardPage, setCardPage] = useState<Record<string, number>>({});
+  const [query, setQuery] = useState("");
   if (library.folders.length === 0) return <p className="text-sm text-[var(--muted)]">没有收藏夹。</p>;
-  const pageCount = Math.max(1, Math.ceil(library.folders.length / FOLDER_PAGE));
+  const folders = library.folders.filter((folder) => {
+    if (includesText(folder.displayName, query) || includesText(folder.description, query)) return true;
+    return itemsIn(library, folder.urlToken).some((item) => includesText(item.title, query) || includesText(item.summary, query));
+  });
+  const pageCount = Math.max(1, Math.ceil(folders.length / FOLDER_PAGE));
   const safePage = Math.min(page, pageCount - 1);
-  const visibleFolders = library.folders.slice(safePage * FOLDER_PAGE, safePage * FOLDER_PAGE + FOLDER_PAGE);
+  const visibleFolders = folders.slice(safePage * FOLDER_PAGE, safePage * FOLDER_PAGE + FOLDER_PAGE);
 
   return (
     <div>
-    <ul className="space-y-3">
+    <SearchField
+      value={query}
+      onChange={(value) => {
+        setQuery(value);
+        setPage(0);
+      }}
+    />
+    {folders.length === 0 ? (
+      <p className="py-6 text-sm text-[var(--muted)]">没有匹配的内容</p>
+    ) : (
+    <ul className="mt-4 space-y-3">
       {visibleFolders.map((folder) => {
-        const items = itemsIn(library, folder.urlToken);
+        const folderNamed = includesText(folder.displayName, query) || includesText(folder.description, query);
+        const items = itemsIn(library, folder.urlToken).filter(
+          (item) => !query.trim() || folderNamed || includesText(item.title, query) || includesText(item.summary, query),
+        );
         const expanded = Boolean(open[folder.urlToken]);
         const cardCount = Math.max(1, Math.ceil(items.length / CARD_PAGE));
         const cardIndex = Math.min(cardPage[folder.urlToken] ?? 0, cardCount - 1);
@@ -89,7 +108,8 @@ export function FoldersView({ library }: { library: LibrarySnapshot }) {
         );
       })}
     </ul>
-    <Pager page={safePage} pageCount={pageCount} onPage={setPage} />
+    )}
+    {folders.length > 0 && <Pager page={safePage} pageCount={pageCount} onPage={setPage} />}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { includesText, SearchField } from "@/components/search-field";
 import { ZhihuLink } from "@/components/zhihu-link";
 import { formatShanghai } from "@/lib/time";
 import type { LibrarySnapshot } from "@/lib/types";
@@ -23,10 +24,21 @@ type SimNode = {
 
 const COLORS = ["#5c6b73", "#8d6a56", "#6d7a55", "#7a6278", "#4f6d7a", "#8a7350", "#6a6158", "#3f6f6a"];
 
-function placeOpenedItems(nodes: SimNode[], openedFolder: string, itemPage: number) {
+function folderShown(node: SimNode, nodes: SimNode[], query: string) {
+  if (node.kind !== "folder") return false;
+  if (!query.trim()) return true;
+  if (includesText(node.label, query) || includesText(node.summary, query)) return true;
+  return nodes.some(
+    (item) => item.kind === "item" && item.folderId === node.folderId && (includesText(item.label, query) || includesText(item.summary, query)),
+  );
+}
+
+function placeOpenedItems(nodes: SimNode[], openedFolder: string, itemPage: number, query: string) {
   const folderNode = nodes.find((node) => node.kind === "folder" && node.folderId === openedFolder);
+  if (folderNode && !folderShown(folderNode, nodes, query)) return new Set<string>();
   const pageItems = nodes
     .filter((node) => node.kind === "item" && node.folderId === openedFolder)
+    .filter((node) => !query.trim() || includesText(node.label, query) || includesText(node.summary, query))
     .slice(itemPage * 5, itemPage * 5 + 5);
   if (folderNode) {
     const span = Math.hypot(folderNode.x, folderNode.y) || 1;
@@ -97,6 +109,7 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
   const [openedFolder, setOpenedFolder] = useState("");
   const [itemPage, setItemPage] = useState(0);
   const [full, setFull] = useState(false);
+  const [query, setQuery] = useState("");
   const [size, setSize] = useState({ width: 860, height: 560 });
 
   useEffect(() => {
@@ -136,8 +149,8 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
     context.fillRect(0, 0, size.width, size.height);
     const nodes = graph.nodes;
     const byId = new Map(nodes.map((node) => [node.id, node]));
-    const visibleIds = placeOpenedItems(nodes, openedFolder, itemPage);
-    const visible = (node: SimNode) => node.kind === "folder" || visibleIds.has(node.id);
+    const visibleIds = placeOpenedItems(nodes, openedFolder, itemPage, query);
+    const visible = (node: SimNode) => (node.kind === "folder" && folderShown(node, nodes, query)) || visibleIds.has(node.id);
     const focus = nodes.find((node) => node.id === hover);
     const related = new Set<string>();
     if (focus) {
@@ -190,7 +203,7 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
       context.fillText(text, labelX, labelY);
     }
     context.restore();
-  }, [graph, hover, selected, size, openedFolder, itemPage]);
+  }, [graph, hover, selected, size, openedFolder, itemPage, query]);
 
   function world(clientX: number, clientY: number) {
     const canvas = canvasRef.current;
@@ -206,11 +219,19 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
 
   if (library.folders.length === 0) return <p className="text-sm text-[var(--muted)]">没有可以连成图的收藏。</p>;
 
-  const openedCount = graph.nodes.filter((node) => node.kind === "item" && node.folderId === openedFolder).length;
+  const openedCount = graph.nodes.filter(
+    (node) =>
+      node.kind === "item" &&
+      node.folderId === openedFolder &&
+      (!query.trim() || includesText(node.label, query) || includesText(node.summary, query)),
+  ).length;
+  const shownFolders = graph.nodes.filter((node) => folderShown(node, graph.nodes, query)).length;
   const itemPages = Math.max(1, Math.ceil(openedCount / 5));
 
   return (
     <div className={full ? "fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[var(--panel)] p-4" : "space-y-3"}>
+      <SearchField value={query} onChange={setQuery} />
+      {query.trim() && shownFolders === 0 && <p className="text-sm text-[var(--muted)]">没有匹配的内容</p>}
       <div ref={wrapRef} className={`relative overflow-hidden rounded-2xl border border-[var(--line)] ${full ? "min-h-0 flex-1" : "h-[560px]"}`}>
         <canvas
           ref={canvasRef}
@@ -229,10 +250,10 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
               return;
             }
             const point = world(event.clientX, event.clientY);
-            const visibleIds = placeOpenedItems(graph.nodes, openedFolder, itemPage);
+            const visibleIds = placeOpenedItems(graph.nodes, openedFolder, itemPage, query);
             const found = graph.nodes.find(
               (node) =>
-                (node.kind === "folder" || visibleIds.has(node.id)) &&
+                ((node.kind === "folder" && folderShown(node, graph.nodes, query)) || visibleIds.has(node.id)) &&
                 (node.x - point.x) ** 2 + (node.y - point.y) ** 2 < (node.kind === "folder" ? 220 : 120),
             );
             setHover(found?.id ?? "");
@@ -242,10 +263,10 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
             drag.current = null;
             if (moved) return;
             const point = world(event.clientX, event.clientY);
-            const visibleIds = placeOpenedItems(graph.nodes, openedFolder, itemPage);
+            const visibleIds = placeOpenedItems(graph.nodes, openedFolder, itemPage, query);
             const found = graph.nodes.find(
               (node) =>
-                (node.kind === "folder" || visibleIds.has(node.id)) &&
+                ((node.kind === "folder" && folderShown(node, graph.nodes, query)) || visibleIds.has(node.id)) &&
                 (node.x - point.x) ** 2 + (node.y - point.y) ** 2 < (node.kind === "folder" ? 220 : 120),
             );
             if (!found) return;
