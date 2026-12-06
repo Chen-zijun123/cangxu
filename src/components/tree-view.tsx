@@ -143,6 +143,7 @@ export function TreeView({
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 24, y: 24 });
   const [full, setFull] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
   const tree = useMemo(() => (hierarchy ? buildTree(library, hierarchy) : null), [library, hierarchy]);
@@ -158,7 +159,7 @@ export function TreeView({
     };
     board.addEventListener("wheel", onWheel, { passive: false });
     return () => board.removeEventListener("wheel", onWheel);
-  }, [full, boardReady]);
+  }, [full, boardReady, panelOpen]);
 
   if (error) return <p className="text-sm text-[var(--destructive)]">{error}</p>;
   if (!hierarchy || !tree) return <p className="text-sm text-[var(--muted)]">层级还没有整理出来。</p>;
@@ -179,8 +180,82 @@ export function TreeView({
     setScale((current) => Math.min(2.2, Math.max(0.4, Math.round(current * factor * 100) / 100)));
   }
 
+  function focusNode(id: string) {
+    if (!tree || !hierarchy) return;
+    const nextOpen: Record<string, boolean> = { ...open, root: true };
+    function walk(node: MindNode, parents: string[]): boolean {
+      if (node.id === id) {
+        for (const parent of parents) nextOpen[parent] = true;
+        return true;
+      }
+      return node.children.some((child) => walk(child, [...parents, node.id]));
+    }
+    walk(tree, []);
+    setOpen(nextOpen);
+    setSelectedId(id);
+    const expandedNow = (nodeId: string) =>
+      nextOpen[nodeId] ?? (nodeId === "root" || hierarchy.topics.some((topic) => topic.id === nodeId) || nodeId === "flagged");
+    const laid: Placed[] = [];
+    place(tree, 0, 0, expandedNow, null, laid);
+    const node = laid.find((entry) => entry.id === id);
+    if (node) setPan({ x: 36 - Math.min(node.x, 280), y: 28 - Math.min(node.y, 180) });
+  }
+
+  function Outline({ node, depth }: { node: MindNode; depth: number }) {
+    const isOpen = expanded(node.id);
+    return (
+      <li>
+        <div className="flex items-center" style={{ paddingLeft: depth * 12 }}>
+          {node.children.length > 0 ? (
+            <button type="button" className="w-5 text-xs text-[var(--muted)]" onClick={() => toggle(node.id)} aria-label={isOpen ? "收起" : "展开"}>
+              {isOpen ? "▾" : "▸"}
+            </button>
+          ) : (
+            <span className="w-5" />
+          )}
+          <button
+            type="button"
+            className={`min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-sm ${selectedId === node.id ? "bg-[var(--panel-raised)]" : ""}`}
+            onClick={() => focusNode(node.id)}
+          >
+            {node.label}
+          </button>
+        </div>
+        {isOpen && node.children.length > 0 && (
+          <ul>
+            {node.children.map((child) => (
+              <Outline key={child.id} node={child} depth={depth + 1} />
+            ))}
+          </ul>
+        )}
+      </li>
+    );
+  }
+
+  if (!panelOpen && !full) {
+    return (
+      <button type="button" className="pill" onClick={() => setPanelOpen(true)}>
+        目录
+      </button>
+    );
+  }
+
   return (
-    <div className={full ? "fixed inset-0 z-50 bg-[var(--panel)] p-4" : "relative"}>
+    <div className={full ? "fixed inset-0 z-50 flex bg-[var(--panel)]" : "flex gap-3"}>
+      {!full && (
+        <aside className="flex max-h-[68vh] w-56 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--line)]">
+          <div className="flex items-center justify-between border-b border-[var(--line)] px-3 py-2 text-sm">
+            <span>目录</span>
+            <button type="button" className="text-xs text-[var(--muted)]" onClick={() => setPanelOpen(false)}>
+              收起
+            </button>
+          </div>
+          <ul className="overflow-y-auto p-2">
+            <Outline node={tree} depth={0} />
+          </ul>
+        </aside>
+      )}
+      <div className={full ? "min-w-0 flex-1 p-4" : "min-w-0 flex-1"}>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
         <p className="text-[var(--muted)]">{hierarchy.label}</p>
         <div className="flex items-center gap-1">
@@ -271,6 +346,7 @@ export function TreeView({
             </div>
           </aside>
         )}
+      </div>
       </div>
     </div>
   );

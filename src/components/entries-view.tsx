@@ -2,12 +2,14 @@
 
 import { useMemo, useState } from "react";
 
+import { Pager } from "@/components/pager";
 import { ZhihuLink } from "@/components/zhihu-link";
 import { formatShanghai } from "@/lib/time";
 import type { LibraryItem, LibrarySnapshot } from "@/lib/types";
 
 type SortField = "created" | "fav";
 type SortDir = "asc" | "desc";
+const PAGE_SIZE = 8;
 
 function firstSentence(text: string): string {
   const trimmed = text.trim();
@@ -28,6 +30,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
   const [sentences, setSentences] = useState<Record<string, { label: string; sentence: string | null }>>({});
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>("");
+  const [page, setPage] = useState(0);
 
   const folderName = (token: string, fallback: string) =>
     library.folders.find((folder) => folder.urlToken === token)?.displayName ?? fallback;
@@ -44,6 +47,9 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
     });
     return copy;
   }, [library.items, field, dir]);
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const visibleRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
 
   async function summarize(item: LibraryItem) {
     setPendingId(item.id);
@@ -114,13 +120,13 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((item, index) => {
+            {visibleRows.map((item, index) => {
               const generated = sentences[item.id];
               const line = generated?.sentence || firstSentence(item.summary);
               const time = field === "created" ? item.createdAt : favKey(item);
               return (
                 <tr key={item.id} className="row-line align-top" onClick={() => setSelectedId(item.id)}>
-                  <td className="py-2.5 text-[var(--muted)]">{index + 1}</td>
+                  <td className="py-2.5 text-[var(--muted)]">{safePage * PAGE_SIZE + index + 1}</td>
                   <td className="max-w-[28rem] py-2.5 pr-4">
                     <p className="clip font-medium">{item.title}</p>
                     {line && <p className="clip text-[var(--muted)]">{line}</p>}
@@ -156,6 +162,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
         </table>
       </div>
       {rows.length === 0 && <p className="py-6 text-sm text-[var(--muted)]">没有条目。</p>}
+      <Pager page={safePage} pageCount={pageCount} onPage={setPage} />
     </div>
   );
 }

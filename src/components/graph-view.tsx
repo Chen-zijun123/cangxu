@@ -23,6 +23,21 @@ type SimNode = {
 
 const COLORS = ["#5c6b73", "#8d6a56", "#6d7a55", "#7a6278", "#4f6d7a", "#8a7350", "#6a6158", "#3f6f6a"];
 
+function placeOpenedItems(nodes: SimNode[], openedFolder: string, itemPage: number) {
+  const folderNode = nodes.find((node) => node.kind === "folder" && node.folderId === openedFolder);
+  const pageItems = nodes
+    .filter((node) => node.kind === "item" && node.folderId === openedFolder)
+    .slice(itemPage * 5, itemPage * 5 + 5);
+  if (folderNode) {
+    const span = Math.hypot(folderNode.x, folderNode.y) || 1;
+    pageItems.forEach((node, index) => {
+      node.x = folderNode.x + (folderNode.x / span) * 170;
+      node.y = folderNode.y + (folderNode.y / span) * 36 + (index - (pageItems.length - 1) / 2) * 48;
+    });
+  }
+  return new Set(pageItems.map((node) => node.id));
+}
+
 function build(library: LibrarySnapshot): { nodes: SimNode[]; edges: [string, string][] } {
   const nodes: SimNode[] = [];
   const edges: [string, string][] = [];
@@ -35,8 +50,8 @@ function build(library: LibrarySnapshot): { nodes: SimNode[]; edges: [string, st
       url: folder.url,
       summary: folder.description,
       time: null,
-      x: Math.cos(angle) * 260,
-      y: Math.sin(angle) * 260,
+      x: Math.cos(angle) * 250,
+      y: Math.sin(angle) * 250,
       vx: 0,
       vy: 0,
       color: COLORS[index % COLORS.length] ?? "#5c6b73",
@@ -68,47 +83,6 @@ function build(library: LibrarySnapshot): { nodes: SimNode[]; edges: [string, st
       edges.push([`f:${membership.folderToken}`, `i:${item.id}`]);
     }
   }
-  const byId = new Map(nodes.map((node) => [node.id, node]));
-  for (let step = 0; step < 90; step += 1) {
-    for (let i = 0; i < nodes.length; i += 1) {
-      const a = nodes[i];
-      if (!a) continue;
-      for (let j = i + 1; j < nodes.length; j += 1) {
-        const b = nodes[j];
-        if (!b) continue;
-        let dx = a.x - b.x;
-        let dy = a.y - b.y;
-        const dist = Math.hypot(dx, dy) || 0.1;
-        if (dist > 220) continue;
-        const force = 280 / (dist * dist);
-        dx = (dx / dist) * force;
-        dy = (dy / dist) * force;
-        a.vx += dx;
-        a.vy += dy;
-        b.vx -= dx;
-        b.vy -= dy;
-      }
-    }
-    for (const [from, to] of edges) {
-      const a = byId.get(from);
-      const b = byId.get(to);
-      if (!a || !b) continue;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      a.vx += dx * 0.012;
-      a.vy += dy * 0.012;
-      b.vx -= dx * 0.012;
-      b.vy -= dy * 0.012;
-    }
-    for (const node of nodes) {
-      node.vx += -node.x * 0.004;
-      node.vy += -node.y * 0.004;
-      node.vx *= 0.72;
-      node.vy *= 0.72;
-      node.x += node.vx;
-      node.y += node.vy;
-    }
-  }
   return { nodes, edges };
 }
 
@@ -116,10 +90,13 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const graph = useMemo(() => build(library), [library]);
-  const view = useRef({ x: 0, y: 0, scale: 0.92 });
+  const view = useRef({ x: 0, y: 0, scale: 0.86 });
   const drag = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
   const [hover, setHover] = useState("");
   const [selected, setSelected] = useState("");
+  const [openedFolder, setOpenedFolder] = useState("");
+  const [itemPage, setItemPage] = useState(0);
+  const [full, setFull] = useState(false);
   const [size, setSize] = useState({ width: 860, height: 560 });
 
   useEffect(() => {
@@ -139,7 +116,7 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
     if (!wrap) return;
     const observer = new ResizeObserver(() => {
       const rect = wrap.getBoundingClientRect();
-      setSize({ width: Math.max(320, rect.width), height: 560 });
+      setSize({ width: Math.max(320, Math.round(rect.width)), height: Math.max(420, Math.round(rect.height)) });
     });
     observer.observe(wrap);
     return () => observer.disconnect();
@@ -159,12 +136,8 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
     context.fillRect(0, 0, size.width, size.height);
     const nodes = graph.nodes;
     const byId = new Map(nodes.map((node) => [node.id, node]));
-    const folderCounts = new Map<string, number>();
-    for (const node of nodes) {
-      if (node.kind === "item") folderCounts.set(node.folderId, (folderCounts.get(node.folderId) ?? 0) + 1);
-    }
-    const visible = (node: SimNode) =>
-      node.kind === "folder" || (folderCounts.get(node.folderId) ?? 0) <= 8 || (focus ? related.has(node.id) : false);
+    const visibleIds = placeOpenedItems(nodes, openedFolder, itemPage);
+    const visible = (node: SimNode) => node.kind === "folder" || visibleIds.has(node.id);
     const focus = nodes.find((node) => node.id === hover);
     const related = new Set<string>();
     if (focus) {
@@ -172,11 +145,6 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
       for (const [from, to] of graph.edges) {
         if (from === focus.id) related.add(to);
         if (to === focus.id) related.add(from);
-      }
-      if (focus.kind === "folder") {
-        for (const node of nodes) {
-          if (node.folderId === focus.folderId) related.add(node.id);
-        }
       }
     }
     context.save();
@@ -204,18 +172,25 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
       context.fillStyle = node.color;
       context.arc(node.x, node.y, node.kind === "folder" ? 8 : 4.5, 0, Math.PI * 2);
       context.fill();
-      const showLabel = node.kind === "folder" || node.id === hover || node.id === selected || (focus?.kind === "folder" && node.folderId === focus.folderId);
+      const showLabel = node.kind === "folder" || visibleIds.has(node.id);
       if (!showLabel) continue;
-      const text = node.label.length > 14 ? `${node.label.slice(0, 14)}…` : node.label;
+      const text = node.label.length > 16 ? `${node.label.slice(0, 16)}…` : node.label;
+      const span = Math.hypot(node.x, node.y) || 1;
+      const ox = node.x / span;
+      const oy = node.y / span;
       context.font = node.kind === "folder" ? "13px sans-serif" : "12px sans-serif";
-      context.lineWidth = 3;
+      context.lineWidth = 4;
       context.strokeStyle = light ? "#f7f6f2" : "#1c1b18";
-      context.strokeText(text, node.x + 12, node.y + 4);
+      context.textAlign = ox < -0.15 ? "right" : "left";
+      context.textBaseline = "middle";
+      const labelX = node.x + ox * 16;
+      const labelY = node.y + oy * 4;
+      context.strokeText(text, labelX, labelY);
       context.fillStyle = light ? "#1c1b19" : "#f4f1ea";
-      context.fillText(text, node.x + 12, node.y + 4);
+      context.fillText(text, labelX, labelY);
     }
     context.restore();
-  }, [graph, hover, selected, size]);
+  }, [graph, hover, selected, size, openedFolder, itemPage]);
 
   function world(clientX: number, clientY: number) {
     const canvas = canvasRef.current;
@@ -231,12 +206,16 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
 
   if (library.folders.length === 0) return <p className="text-sm text-[var(--muted)]">没有可以连成图的收藏。</p>;
 
+  const openedCount = graph.nodes.filter((node) => node.kind === "item" && node.folderId === openedFolder).length;
+  const itemPages = Math.max(1, Math.ceil(openedCount / 5));
+
   return (
-    <div className="space-y-3">
-      <div ref={wrapRef} className="overflow-hidden rounded-2xl border border-[var(--line)]">
+    <div className={full ? "fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[var(--panel)] p-4" : "space-y-3"}>
+      <div ref={wrapRef} className={`relative overflow-hidden rounded-2xl border border-[var(--line)] ${full ? "min-h-0 flex-1" : "h-[560px]"}`}>
         <canvas
           ref={canvasRef}
-          style={{ width: "100%", height: size.height, cursor: "grab" }}
+          className="absolute inset-0 h-full w-full"
+          style={{ cursor: "grab" }}
           aria-label="知识图谱"
           onPointerDown={(event) => {
             drag.current = { x: event.clientX, y: event.clientY, vx: view.current.x, vy: view.current.y };
@@ -250,7 +229,12 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
               return;
             }
             const point = world(event.clientX, event.clientY);
-            const found = graph.nodes.find((node) => (node.x - point.x) ** 2 + (node.y - point.y) ** 2 < (node.kind === "folder" ? 200 : 80));
+            const visibleIds = placeOpenedItems(graph.nodes, openedFolder, itemPage);
+            const found = graph.nodes.find(
+              (node) =>
+                (node.kind === "folder" || visibleIds.has(node.id)) &&
+                (node.x - point.x) ** 2 + (node.y - point.y) ** 2 < (node.kind === "folder" ? 220 : 120),
+            );
             setHover(found?.id ?? "");
           }}
           onPointerUp={(event) => {
@@ -258,12 +242,39 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
             drag.current = null;
             if (moved) return;
             const point = world(event.clientX, event.clientY);
-            const found = graph.nodes.find((node) => (node.x - point.x) ** 2 + (node.y - point.y) ** 2 < (node.kind === "folder" ? 200 : 80));
-            if (found) setSelected(found.id);
+            const visibleIds = placeOpenedItems(graph.nodes, openedFolder, itemPage);
+            const found = graph.nodes.find(
+              (node) =>
+                (node.kind === "folder" || visibleIds.has(node.id)) &&
+                (node.x - point.x) ** 2 + (node.y - point.y) ** 2 < (node.kind === "folder" ? 220 : 120),
+            );
+            if (!found) return;
+            setSelected(found.id);
+            if (found.kind === "folder") {
+              setOpenedFolder((current) => (current === found.folderId ? "" : found.folderId));
+              setItemPage(0);
+            }
           }}
         />
       </div>
-      <p className="text-xs text-[var(--muted)]">收藏夹始终有名字。悬停一个夹，会亮出它里面的条目。点一下打开正文。</p>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 pt-3 text-xs text-[var(--muted)]">
+        <p>默认只显示收藏夹。点一个夹，旁边最多展开 5 条，避免标题叠在一起。</p>
+        <div className="flex items-center gap-2">
+          {openedFolder && itemPages > 1 && (
+            <>
+              <button type="button" className="rounded border border-[var(--line)] px-2 py-1" disabled={itemPage <= 0} onClick={() => setItemPage((current) => current - 1)}>
+                上一批
+              </button>
+              <button type="button" className="rounded border border-[var(--line)] px-2 py-1" disabled={itemPage >= itemPages - 1} onClick={() => setItemPage((current) => current + 1)}>
+                下一批
+              </button>
+            </>
+          )}
+          <button type="button" className="rounded border border-[var(--line)] px-2 py-1" onClick={() => setFull((current) => !current)}>
+            {full ? "退出全屏" : "全屏"}
+          </button>
+        </div>
+      </div>
       {picked && (
         <article className="rounded-2xl border border-[var(--line)] px-4 py-3 text-sm">
           <h3 className="font-medium">{picked.label}</h3>
