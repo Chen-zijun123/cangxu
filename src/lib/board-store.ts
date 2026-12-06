@@ -11,6 +11,8 @@ export type BoardNode = {
   url: string;
 };
 
+export type LineStyle = "solid" | "dashed";
+
 export type LogicEdge = {
   id: string;
   from: string;
@@ -18,6 +20,9 @@ export type LogicEdge = {
   fromPort: PortName;
   toPort: PortName;
   note: string;
+  style?: LineStyle;
+  /** Elbow position. Horizontal exits store an x; vertical exits store a y. */
+  bend?: number;
 };
 
 export type LogicFolder = { id: string; name: string };
@@ -39,7 +44,7 @@ export type LogicBoard = {
   templates: PromptTemplate[];
 };
 
-export type GraphEdge = { id: string; from: string; to: string; note: string };
+export type GraphEdge = { id: string; from: string; to: string; note: string; style?: LineStyle };
 
 export type GraphBoard = { nodes: BoardNode[]; edges: GraphEdge[] };
 

@@ -1,11 +1,111 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useRef, useMemo, useState, useSyncExternalStore } from "react";
 
 import { LogicCanvas, ChainThumb } from "@/components/logic-canvas";
 import { includesText, SearchField } from "@/components/search-field";
 import { EMPTY_LOGIC, LOGIC_KEY, readLogic, subscribeKey, uid, writeLogic, type LogicBoard, type LogicChain } from "@/lib/board-store";
 import type { HierarchyResult, LibrarySnapshot } from "@/lib/types";
+
+function RenameField({
+  value,
+  label,
+  onChange,
+  onCommit,
+  onCancel,
+}: {
+  value: string;
+  label: string;
+  onChange: (value: string) => void;
+  onCommit: () => void;
+  onCancel: () => void;
+}) {
+  const skip = useRef(false);
+  return (
+    <input
+      autoFocus
+      aria-label={label}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onBlur={() => {
+        if (skip.current) return;
+        onCommit();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          skip.current = true;
+          onCancel();
+        }
+      }}
+      className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-transparent px-2 text-sm"
+    />
+  );
+}
+
+function ChainRow({
+  chain,
+  expanded,
+  renaming,
+  renameValue,
+  onToggle,
+  onRenameValue,
+  onCommitRename,
+  onCancelRename,
+  onStartRename,
+  onEdit,
+  onDelete,
+}: {
+  chain: LogicChain;
+  expanded: boolean;
+  renaming: boolean;
+  renameValue: string;
+  onToggle: () => void;
+  onRenameValue: (value: string) => void;
+  onCommitRename: () => void;
+  onCancelRename: () => void;
+  onStartRename: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <li className="rounded-2xl border border-[var(--line)]">
+      <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+        <button type="button" className="tap w-6 shrink-0 rounded text-sm" aria-label={expanded ? "收起" : "展开"} onClick={onToggle}>
+          {expanded ? "▾" : "▸"}
+        </button>
+        {renaming ? (
+          <RenameField label="逻辑链名称" value={renameValue} onChange={onRenameValue} onCommit={onCommitRename} onCancel={onCancelRename} />
+        ) : (
+          <button type="button" className="min-w-0 flex-1 truncate text-left text-sm" onClick={onToggle}>
+            {chain.title}
+          </button>
+        )}
+        <button type="button" className="tap rounded px-2 py-1 text-xs" onClick={onEdit}>
+          编辑
+        </button>
+        <button type="button" className="tap rounded px-2 py-1 text-xs" onClick={onStartRename}>
+          改名
+        </button>
+        <button type="button" className="tap rounded px-2 py-1 text-xs text-[var(--muted)]" onClick={onDelete}>
+          删除
+        </button>
+      </div>
+      {expanded && (
+        <div className="border-t border-[var(--line)] px-3 py-3">
+          <div className="flex items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel-raised)] px-3 py-2">
+            <p className="w-36 shrink-0 text-sm leading-6 text-[var(--muted)]">{chain.summary.trim() || "还没有摘要。"}</p>
+            <ChainThumb chain={chain} className="block h-16 min-w-0 flex-1" />
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
 
 function subscribeLogic(onChange: () => void) {
   return subscribeKey(LOGIC_KEY, onChange);
@@ -24,7 +124,6 @@ export function LogicView({
   hierarchy: HierarchyResult | null;
   error: string | null;
 }) {
-  void hierarchy;
   void error;
   const board = useLogicBoard();
   const [query, setQuery] = useState("");
@@ -122,6 +221,7 @@ export function LogicView({
     return (
       <LogicCanvas
         library={library}
+        hierarchy={hierarchy}
         chain={editingChain}
         onBack={() => setEditing("")}
         onSave={(chain) => {
@@ -132,41 +232,25 @@ export function LogicView({
     );
   }
 
-  function ChainRow({ chain }: { chain: LogicChain }) {
-    const expanded = Boolean(openChains[chain.id]);
+  function renderChain(chain: LogicChain) {
     return (
-      <li className="rounded-2xl border border-[var(--line)]">
-        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-          <button type="button" className="min-w-0 flex-1 truncate text-left text-sm" onClick={() => setOpenChains((current) => ({ ...current, [chain.id]: !expanded }))}>
-            {expanded ? "▾" : "▸"} {renaming === chain.id ? "" : chain.title}
-          </button>
-          {renaming === chain.id ? (
-            <input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} onBlur={() => rename(chain.id)} className="h-8 rounded-lg border border-[var(--line)] bg-transparent px-2 text-sm" />
-          ) : null}
-          <button type="button" className="tap rounded px-2 py-1 text-xs" onClick={() => setEditing(chain.id)}>
-            编辑
-          </button>
-          <button
-            type="button"
-            className="tap rounded px-2 py-1 text-xs"
-            onClick={() => {
-              setRenaming(chain.id);
-              setRenameValue(chain.title);
-            }}
-          >
-            改名
-          </button>
-          <button type="button" className="tap rounded px-2 py-1 text-xs text-[var(--muted)]" onClick={() => save({ ...board, chains: board.chains.filter((entry) => entry.id !== chain.id) })}>
-            删除
-          </button>
-        </div>
-        {expanded && (
-          <div className="flex items-start gap-3 border-t border-[var(--line)] px-3 py-3">
-            <ChainThumb chain={chain} />
-            <p className="text-sm leading-6 text-[var(--muted)]">{chain.summary.trim() || "还没有摘要。"}</p>
-          </div>
-        )}
-      </li>
+      <ChainRow
+        key={chain.id}
+        chain={chain}
+        expanded={Boolean(openChains[chain.id])}
+        renaming={renaming === chain.id}
+        renameValue={renameValue}
+        onToggle={() => setOpenChains((current) => ({ ...current, [chain.id]: !openChains[chain.id] }))}
+        onRenameValue={setRenameValue}
+        onCommitRename={() => rename(chain.id)}
+        onCancelRename={() => setRenaming("")}
+        onStartRename={() => {
+          setRenaming(chain.id);
+          setRenameValue(chain.title);
+        }}
+        onEdit={() => setEditing(chain.id)}
+        onDelete={() => save({ ...board, chains: board.chains.filter((entry) => entry.id !== chain.id) })}
+      />
     );
   }
 
@@ -195,12 +279,16 @@ export function LogicView({
           return (
             <li key={folder.id} className="rounded-2xl border border-[var(--line)]">
               <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-                <button type="button" className="min-w-0 flex-1 text-left text-sm font-medium" onClick={() => setOpenFolders((current) => ({ ...current, [folder.id]: !expanded }))}>
-                  {expanded ? "▾" : "▸"} {renaming === folder.id ? "" : folder.name}
+                <button type="button" className="tap w-6 shrink-0 rounded text-sm" aria-label={expanded ? "收起" : "展开"} onClick={() => setOpenFolders((current) => ({ ...current, [folder.id]: !expanded }))}>
+                  {expanded ? "▾" : "▸"}
                 </button>
                 {renaming === folder.id ? (
-                  <input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} onBlur={() => rename(folder.id)} className="h-8 rounded-lg border border-[var(--line)] bg-transparent px-2 text-sm" />
-                ) : null}
+                  <RenameField label="文件夹名称" value={renameValue} onChange={setRenameValue} onCommit={() => rename(folder.id)} onCancel={() => setRenaming("")} />
+                ) : (
+                  <button type="button" className="min-w-0 flex-1 text-left text-sm font-medium" onClick={() => setOpenFolders((current) => ({ ...current, [folder.id]: !expanded }))}>
+                    {folder.name}
+                  </button>
+                )}
                 <button type="button" className="tap rounded px-2 py-1 text-xs" onClick={() => createChain(folder.id)}>
                   新建逻辑链
                 </button>
@@ -224,9 +312,7 @@ export function LogicView({
               </div>
               {expanded && (
                 <ul className="space-y-2 border-t border-[var(--line)] p-3">
-                  {chains.map((chain) => (
-                    <ChainRow key={chain.id} chain={chain} />
-                  ))}
+                  {chains.map((chain) => renderChain(chain))}
                 </ul>
               )}
             </li>
@@ -237,9 +323,7 @@ export function LogicView({
         <div className="mt-4">
           <p className="text-sm text-[var(--muted)]">未分类</p>
           <ul className="mt-2 space-y-2">
-            {loose.map((chain) => (
-              <ChainRow key={chain.id} chain={chain} />
-            ))}
+            {loose.map((chain) => renderChain(chain))}
             {loose.length === 0 && <li className="text-sm text-[var(--muted)]">还没有逻辑链。</li>}
           </ul>
         </div>

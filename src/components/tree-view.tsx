@@ -2,18 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { FullscreenToggle } from "@/components/fullscreen-toggle";
 import { SearchField } from "@/components/search-field";
 import { ZhihuLink } from "@/components/zhihu-link";
+import { buildMindTree, type MindNode } from "@/lib/mind-tree";
 import { formatShanghai } from "@/lib/time";
-import type { HierarchyResult, LibraryItem, LibrarySnapshot } from "@/lib/types";
-
-type MindNode = {
-  id: string;
-  label: string;
-  url: string;
-  summary: string;
-  children: MindNode[];
-};
+import type { HierarchyResult, LibrarySnapshot } from "@/lib/types";
 
 type Placed = {
   id: string;
@@ -32,66 +26,6 @@ const NODE_W = 168;
 const NODE_H = 40;
 const GAP_X = 56;
 const GAP_Y = 14;
-
-function itemsIn(library: LibrarySnapshot, token: string): LibraryItem[] {
-  return library.items.filter((item) => item.memberships.some((membership) => membership.folderToken === token));
-}
-
-function itemNode(item: LibraryItem): MindNode {
-  return { id: item.id, label: item.title, url: item.url, summary: item.summary, children: [] };
-}
-
-function buildTree(library: LibrarySnapshot, hierarchy: HierarchyResult): MindNode {
-  const folderName = (token: string) => library.folders.find((folder) => folder.urlToken === token)?.displayName ?? token;
-  const topics: MindNode[] = hierarchy.topics.map((topic) => {
-    if (topic.relation === "ladder") {
-      const children = topic.chain
-        .map((step) => library.items.find((item) => item.id === step.itemId))
-        .filter((item): item is LibraryItem => Boolean(item))
-        .map(itemNode);
-      const aside = topic.asideItemIds
-        .map((id) => library.items.find((item) => item.id === id))
-        .filter((item): item is LibraryItem => Boolean(item))
-        .map(itemNode);
-      return { id: topic.id, label: topic.title, url: "", summary: topic.summary, children: [...children, ...aside] };
-    }
-    return {
-      id: topic.id,
-      label: topic.title,
-      url: "",
-      summary: topic.summary,
-      children: topic.folderTokens.map((token) => {
-        const folder = library.folders.find((entry) => entry.urlToken === token);
-        return {
-          id: `folder-${token}`,
-          label: folderName(token),
-          url: folder?.url ?? "",
-          summary: folder?.description ?? "",
-          children: itemsIn(library, token).map(itemNode),
-        };
-      }),
-    };
-  });
-  if (hierarchy.flaggedFolderTokens.length > 0) {
-    topics.push({
-      id: "flagged",
-      label: "未归类",
-      url: "",
-      summary: "",
-      children: hierarchy.flaggedFolderTokens.map((token) => {
-        const folder = library.folders.find((entry) => entry.urlToken === token);
-        return {
-          id: `folder-${token}`,
-          label: folderName(token),
-          url: folder?.url ?? "",
-          summary: folder?.description ?? "",
-          children: itemsIn(library, token).map(itemNode),
-        };
-      }),
-    });
-  }
-  return { id: "root", label: "藏序", url: "", summary: "", children: topics };
-}
 
 function measure(node: MindNode, expanded: (id: string) => boolean): number {
   if (!expanded(node.id) || node.children.length === 0) return NODE_H;
@@ -190,7 +124,7 @@ export function TreeView({
   const [query, setQuery] = useState("");
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
-  const tree = useMemo(() => (hierarchy ? buildTree(library, hierarchy) : null), [library, hierarchy]);
+  const tree = useMemo(() => (hierarchy ? buildMindTree(library, hierarchy) : null), [library, hierarchy]);
   const boardReady = Boolean(tree) && !error;
 
   useEffect(() => {
@@ -313,9 +247,6 @@ export function TreeView({
           <button type="button" className="tap rounded border border-[var(--line)] px-2 py-0.5 text-xs" onClick={() => zoomBy(1.15)} aria-label="放大">
             放大
           </button>
-          <button type="button" className="tap rounded border border-[var(--line)] px-2 py-0.5 text-xs" onClick={() => setFull((current) => !current)}>
-            {full ? "退出全屏" : "全屏"}
-          </button>
         </div>
       </div>
       <div
@@ -334,6 +265,7 @@ export function TreeView({
           drag.current = null;
         }}
       >
+        <FullscreenToggle full={full} onToggle={() => setFull((current) => !current)} className="absolute right-3 top-3 z-20" />
         <div style={{ width, height, transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`, transformOrigin: "0 0" }}>
           <svg width={width} height={height} className="absolute left-0 top-0">
             {placed

@@ -212,7 +212,7 @@ export function CangxuApp() {
                 {section === "entries" && <EntriesView library={library} />}
                 {section === "tree" && <TreeView library={library} hierarchy={hierarchy} error={hierarchyError} />}
                 {section === "logic" && <LogicView library={library} hierarchy={hierarchy} error={hierarchyError} />}
-                {section === "graph" && <GraphView library={library} />}
+                {section === "graph" && <GraphView library={library} hierarchy={hierarchy} />}
               </div>
             </section>
           </div>
