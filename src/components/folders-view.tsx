@@ -12,7 +12,7 @@ function itemsIn(library: LibrarySnapshot, token: string): LibraryItem[] {
   return library.items.filter((item) => item.memberships.some((membership) => membership.folderToken === token));
 }
 
-const FOLDER_PAGE = 5;
+const FOLDER_PAGE = 12;
 const CARD_PAGE = 3;
 
 function favInFolder(item: LibraryItem, token: string): number | null {
@@ -38,7 +38,7 @@ export function FoldersView({ library }: { library: LibrarySnapshot }) {
   const visibleFolders = folders.slice(safePage * FOLDER_PAGE, safePage * FOLDER_PAGE + FOLDER_PAGE);
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div className="flex min-h-[calc(100%+240px)] flex-col pb-2">
     <SearchField
       value={query}
       onChange={(value) => {
@@ -49,7 +49,7 @@ export function FoldersView({ library }: { library: LibrarySnapshot }) {
     {folders.length === 0 ? (
       <p className="mt-4 min-h-0 flex-1 py-6 text-sm text-[var(--muted)]">没有匹配的内容</p>
     ) : (
-    <ul className="mt-4 min-h-0 flex-1 space-y-3 overflow-y-auto">
+    <ul className="mt-4 space-y-3">
       {visibleFolders.map((folder) => {
         const folderNamed = includesText(folder.displayName, query) || includesText(folder.description, query);
         const items = itemsIn(library, folder.urlToken).filter(
@@ -109,7 +109,11 @@ export function FoldersView({ library }: { library: LibrarySnapshot }) {
       })}
     </ul>
     )}
-    {folders.length > 0 && <div className="shrink-0"><Pager page={safePage} pageCount={pageCount} onPage={setPage} /></div>}
+    {folders.length > 0 && (
+      <div className="sticky bottom-0 z-10 mt-2 bg-[var(--panel)]">
+        <Pager page={safePage} pageCount={pageCount} onPage={setPage} />
+      </div>
+    )}
     </div>
   );
 }

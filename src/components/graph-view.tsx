@@ -116,6 +116,7 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
       view.current.scale = Math.min(2.4, Math.max(0.45, view.current.scale * (event.deltaY > 0 ? 0.9 : 1.1)));
       setSize((current) => ({ ...current }));
@@ -229,10 +230,28 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
   const itemPages = Math.max(1, Math.ceil(openedCount / 5));
 
   return (
-    <div className={full ? "fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[var(--panel)] p-4" : "flex h-full min-h-0 flex-1 flex-col gap-3"}>
+    <div className={full ? "fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[var(--panel)] p-4" : "flex min-h-[calc(100%+240px)] flex-col gap-3 pb-8"}>
       <SearchField value={query} onChange={setQuery} />
       {query.trim() && shownFolders === 0 && <p className="text-sm text-[var(--muted)]">没有匹配的内容</p>}
-      <div ref={wrapRef} className={`relative overflow-hidden rounded-2xl border border-[var(--line)] ${full ? "min-h-0 flex-1" : "min-h-[520px] flex-1"}`}>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+        <p>默认只显示收藏夹。点一个夹，旁边最多展开 5 条，避免标题叠在一起。</p>
+        <div className="flex items-center gap-2">
+          {openedFolder && itemPages > 1 && (
+            <>
+              <button type="button" className="rounded border border-[var(--line)] px-2 py-1" disabled={itemPage <= 0} onClick={() => setItemPage((current) => current - 1)}>
+                上一批
+              </button>
+              <button type="button" className="rounded border border-[var(--line)] px-2 py-1" disabled={itemPage >= itemPages - 1} onClick={() => setItemPage((current) => current + 1)}>
+                下一批
+              </button>
+            </>
+          )}
+          <button type="button" className="rounded border border-[var(--line)] px-2 py-1" onClick={() => setFull((current) => !current)}>
+            {full ? "退出全屏" : "全屏"}
+          </button>
+        </div>
+      </div>
+      <div ref={wrapRef} className={`relative overflow-hidden rounded-2xl border border-[var(--line)] ${full ? "min-h-0 flex-1" : "h-[720px] shrink-0"}`}>
         <canvas
           ref={canvasRef}
           className="absolute inset-0 h-full w-full"
@@ -277,24 +296,6 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
             }
           }}
         />
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 pt-3 text-xs text-[var(--muted)]">
-        <p>默认只显示收藏夹。点一个夹，旁边最多展开 5 条，避免标题叠在一起。</p>
-        <div className="flex items-center gap-2">
-          {openedFolder && itemPages > 1 && (
-            <>
-              <button type="button" className="rounded border border-[var(--line)] px-2 py-1" disabled={itemPage <= 0} onClick={() => setItemPage((current) => current - 1)}>
-                上一批
-              </button>
-              <button type="button" className="rounded border border-[var(--line)] px-2 py-1" disabled={itemPage >= itemPages - 1} onClick={() => setItemPage((current) => current + 1)}>
-                下一批
-              </button>
-            </>
-          )}
-          <button type="button" className="rounded border border-[var(--line)] px-2 py-1" onClick={() => setFull((current) => !current)}>
-            {full ? "退出全屏" : "全屏"}
-          </button>
-        </div>
       </div>
       {picked && (
         <article className="rounded-2xl border border-[var(--line)] px-4 py-3 text-sm">

@@ -207,7 +207,7 @@ export function CangxuApp() {
                   {hierarchy ? ` · ${hierarchy.label}` : ""}
                 </p>
               </div>
-              <div className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 overflow-y-auto">
                 {section === "folders" && <FoldersView library={library} />}
                 {section === "entries" && <EntriesView library={library} />}
                 {section === "tree" && <TreeView library={library} hierarchy={hierarchy} error={hierarchyError} />}

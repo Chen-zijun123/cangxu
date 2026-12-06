@@ -44,13 +44,13 @@ html[data-mode="dark"] {
 }
 html[data-mode="bloom"] {
   --paper: #fcffff;
-  --panel: rgba(252, 255, 255, 0.86);
-  --panel-raised: rgba(255, 255, 255, 0.72);
-  --ink: #14324a;
-  --muted: #5d7384;
-  --line: #d7e8ef;
+  --panel: #ffffff;
+  --panel-raised: #ffffff;
+  --ink: #1c1b19;
+  --muted: #6f6a62;
+  --line: #e6e4e0;
   --press: #0593c6;
-  --press-ink: #fcffff;
+  --press-ink: #ffffff;
   --spot: #d83995;
   color-scheme: light;
 }
@@ -58,15 +58,6 @@ html, body {
   background: var(--paper);
   color: var(--ink);
   background-image: none;
-}
-html[data-mode="bloom"] body {
-  background-image: linear-gradient(180deg, #fcffff 0%, #f5fcfe 68%, #e8f6fb 100%);
-}
-html[data-mode="bloom"] .frame {
-  background: rgba(252, 255, 255, 0.8);
-  border-color: rgba(5, 147, 198, 0.2);
-  box-shadow: 0 18px 48px rgba(5, 147, 198, 0.08);
-  backdrop-filter: blur(12px);
 }
 html[data-mode="bloom"] .zhihu-link {
   color: var(--spot);
