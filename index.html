@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>藏序 · 介绍视频</title>
+  <meta name="description" content="藏序参赛介绍视频，约 3 分钟。">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c0d10;
+      --text: #ece8e0;
+      --muted: #b6b0a5;
+      --line: rgba(236, 232, 224, 0.12);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Songti SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+    }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 48px 24px;
+    }
+    main {
+      width: min(960px, 100%);
+    }
+    header {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 40px);
+      font-weight: 500;
+      letter-spacing: 0.42em;
+      text-indent: 0.42em;
+    }
+    .meta {
+      margin: 12px 0 0;
+      font-family: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
+      font-size: 14px;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .player {
+      background: #000;
+      border: 1px solid var(--line);
+      overflow: hidden;
+    }
+    video {
+      display: block;
+      width: 100%;
+      height: auto;
+      vertical-align: top;
+      background: #000;
+    }
+    .slogan {
+      margin: 22px 0 0;
+      text-align: center;
+      font-size: 15px;
+      letter-spacing: 0.28em;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>藏序</h1>
+      <p class="meta">参赛介绍视频 · 约 3 分钟</p>
+    </header>
+    <div class="player">
+      <video controls playsinline preload="metadata">
+        <source src="藏序介绍视频.mp4" type="video/mp4">
+        当前浏览器无法播放该视频，请下载
+        <a href="藏序介绍视频.mp4">藏序介绍视频.mp4</a>。
+      </video>
+    </div>
+    <p class="slogan">藏器待时，序守我思</p>
+  </main>
+</body>
+</html>
