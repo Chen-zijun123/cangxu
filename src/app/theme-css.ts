@@ -27,6 +27,9 @@ export const themeCss = `
   --press: #1c1b19;
   --press-ink: #fafaf8;
   --spot: #1c1b19;
+  --line-strong: #c8c4bc;
+  --lift: 0 10px 28px rgba(28, 27, 25, 0.06);
+  --lift-press: 0 3px 10px rgba(28, 27, 25, 0.05);
   --radius: 18px;
   color-scheme: light;
 }
@@ -40,6 +43,9 @@ html[data-mode="dark"] {
   --press: #f4f1ea;
   --press-ink: #141311;
   --spot: #f4f1ea;
+  --line-strong: #4a463e;
+  --lift: 0 10px 28px rgba(0, 0, 0, 0.35);
+  --lift-press: 0 3px 10px rgba(0, 0, 0, 0.28);
   color-scheme: dark;
 }
 html[data-mode="bloom"] {
@@ -52,6 +58,9 @@ html[data-mode="bloom"] {
   --press: #0593c6;
   --press-ink: #ffffff;
   --spot: #d83995;
+  --line-strong: #c8c4bc;
+  --lift: 0 10px 28px rgba(28, 27, 25, 0.06);
+  --lift-press: 0 3px 10px rgba(28, 27, 25, 0.05);
   color-scheme: light;
 }
 html, body {
@@ -82,10 +91,42 @@ body {
   padding: 0.4rem 0.95rem;
   font-size: 0.92rem;
 }
+.pill, .outline-toggle, .tap {
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease, transform 200ms ease, box-shadow 200ms ease, filter 200ms ease;
+}
+.pill:hover, .outline-toggle:hover, .tap:hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  transform: translateY(-2px);
+}
 .pill[aria-pressed="true"] {
   background: var(--press);
   color: var(--press-ink);
   border-color: var(--press);
+}
+.pill[aria-pressed="true"]:hover {
+  background: var(--press);
+  filter: brightness(0.94);
+  transform: translateY(-2px);
+}
+.pill:active, .outline-toggle:active, .tap:active,
+.pill[aria-pressed="true"]:active {
+  transform: translateY(0) scale(0.96);
+  filter: none;
+}
+.tap:disabled:hover, .tap:disabled:active {
+  transform: none;
+  background: transparent;
+}
+.module {
+  transition: border-color 220ms ease, box-shadow 220ms ease, transform 220ms ease;
+}
+.module:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--lift);
+}
+.module:active {
+  box-shadow: var(--lift-press);
+  transform: scale(0.998);
 }
 .outline-toggle {
   display: inline-flex;

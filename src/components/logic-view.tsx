@@ -364,7 +364,7 @@ export function LogicView({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="module flex flex-1 flex-col space-y-4 rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4">
       <SearchField value={query} onChange={setQuery} />
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <span className="text-[var(--muted)]">{llmNote}</span>

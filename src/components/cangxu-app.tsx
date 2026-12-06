@@ -135,7 +135,7 @@ export function CangxuApp() {
 
   return (
     <div className="min-h-screen px-3 py-4 sm:px-6 sm:py-8">
-      <div className={`frame mx-auto w-full max-w-5xl px-5 py-6 sm:px-10 sm:py-8 ${started ? "" : "flex min-h-[calc(100vh-2rem)] flex-col"}`}>
+      <div className="frame module mx-auto flex min-h-[calc(100vh-2rem)] w-full max-w-5xl flex-col px-5 py-6 sm:min-h-[calc(100vh-4rem)] sm:px-10 sm:py-8">
         {!started && (
           <main className="flex flex-1 flex-col">
             <div className="flex justify-end gap-4">
@@ -180,7 +180,7 @@ export function CangxuApp() {
         )}
 
         {started && library && (
-          <div>
+          <div className="flex flex-1 flex-col">
             <header className="flex items-start justify-between gap-4">
               <button type="button" className="brand-name text-2xl" onClick={() => setStarted(false)}>
                 藏序
@@ -199,7 +199,7 @@ export function CangxuApp() {
                 </button>
               ))}
             </nav>
-            <section className="mt-8">
+            <section className="mt-8 flex flex-1 flex-col">
               <div className="mb-4">
                 <h1 className="text-lg font-medium">{sectionLabel}</h1>
                 <p className="mt-1 text-sm text-[var(--muted)]">
@@ -207,7 +207,7 @@ export function CangxuApp() {
                   {hierarchy ? ` · ${hierarchy.label}` : ""}
                 </p>
               </div>
-              <div>
+              <div className="flex flex-1 flex-col">
                 {section === "folders" && <FoldersView library={library} />}
                 {section === "entries" && <EntriesView library={library} />}
                 {section === "tree" && <TreeView library={library} hierarchy={hierarchy} error={hierarchyError} />}

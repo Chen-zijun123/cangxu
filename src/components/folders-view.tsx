@@ -38,7 +38,7 @@ export function FoldersView({ library }: { library: LibrarySnapshot }) {
   const visibleFolders = folders.slice(safePage * FOLDER_PAGE, safePage * FOLDER_PAGE + FOLDER_PAGE);
 
   return (
-    <div>
+    <div className="flex flex-1 flex-col">
     <SearchField
       value={query}
       onChange={(value) => {
@@ -109,7 +109,11 @@ export function FoldersView({ library }: { library: LibrarySnapshot }) {
       })}
     </ul>
     )}
-    {folders.length > 0 && <Pager page={safePage} pageCount={pageCount} onPage={setPage} />}
+    {folders.length > 0 && (
+      <div className="mt-auto pt-8">
+        <Pager page={safePage} pageCount={pageCount} onPage={setPage} />
+      </div>
+    )}
     </div>
   );
 }

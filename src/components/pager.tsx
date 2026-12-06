@@ -13,7 +13,7 @@ export function Pager({
     <nav className="mt-4 flex items-center justify-center gap-3 text-sm" aria-label="翻页">
       <button
         type="button"
-        className="rounded border border-[var(--line)] px-3 py-1 disabled:opacity-40"
+        className="tap rounded border border-[var(--line)] px-3 py-1 disabled:opacity-40"
         disabled={safePage <= 0}
         onClick={() => onPage(safePage - 1)}
       >
@@ -24,7 +24,7 @@ export function Pager({
       </span>
       <button
         type="button"
-        className="rounded border border-[var(--line)] px-3 py-1 disabled:opacity-40"
+        className="tap rounded border border-[var(--line)] px-3 py-1 disabled:opacity-40"
         disabled={safePage >= safeCount - 1}
         onClick={() => onPage(safePage + 1)}
       >

@@ -85,7 +85,7 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
   }
 
   return (
-    <div>
+    <div className="flex flex-1 flex-col">
       <SearchField
         value={query}
         onChange={(value) => {
@@ -179,7 +179,11 @@ export function EntriesView({ library }: { library: LibrarySnapshot }) {
         </table>
       </div>
       {rows.length === 0 && <p className="py-6 text-sm text-[var(--muted)]">{query.trim() ? "没有匹配的内容" : "没有条目。"}</p>}
-      {rows.length > 0 && <Pager page={safePage} pageCount={pageCount} onPage={setPage} />}
+      {rows.length > 0 && (
+        <div className="mt-auto pt-8">
+          <Pager page={safePage} pageCount={pageCount} onPage={setPage} />
+        </div>
+      )}
     </div>
   );
 }

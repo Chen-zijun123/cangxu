@@ -230,7 +230,7 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
   const itemPages = Math.max(1, Math.ceil(openedCount / 5));
 
   return (
-    <div className={full ? "fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[var(--panel)] p-4" : "space-y-3"}>
+    <div className={full ? "fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[var(--panel)] p-4" : "flex flex-1 flex-col gap-3"}>
       <SearchField value={query} onChange={setQuery} />
       {query.trim() && shownFolders === 0 && <p className="text-sm text-[var(--muted)]">没有匹配的内容</p>}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
@@ -238,20 +238,20 @@ export function GraphView({ library }: { library: LibrarySnapshot }) {
         <div className="flex items-center gap-2">
           {openedFolder && itemPages > 1 && (
             <>
-              <button type="button" className="rounded border border-[var(--line)] px-2 py-1" disabled={itemPage <= 0} onClick={() => setItemPage((current) => current - 1)}>
+              <button type="button" className="tap rounded border border-[var(--line)] px-2 py-1" disabled={itemPage <= 0} onClick={() => setItemPage((current) => current - 1)}>
                 上一批
               </button>
-              <button type="button" className="rounded border border-[var(--line)] px-2 py-1" disabled={itemPage >= itemPages - 1} onClick={() => setItemPage((current) => current + 1)}>
+              <button type="button" className="tap rounded border border-[var(--line)] px-2 py-1" disabled={itemPage >= itemPages - 1} onClick={() => setItemPage((current) => current + 1)}>
                 下一批
               </button>
             </>
           )}
-          <button type="button" className="rounded border border-[var(--line)] px-2 py-1" onClick={() => setFull((current) => !current)}>
+          <button type="button" className="tap rounded border border-[var(--line)] px-2 py-1" onClick={() => setFull((current) => !current)}>
             {full ? "退出全屏" : "全屏"}
           </button>
         </div>
       </div>
-      <div ref={wrapRef} className={`relative overflow-hidden rounded-2xl border border-[var(--line)] ${full ? "min-h-0 flex-1" : "h-[720px] shrink-0"}`}>
+      <div ref={wrapRef} className={`module relative min-h-[28rem] overflow-hidden rounded-2xl border border-[var(--line)] ${full ? "min-h-0 flex-1" : "flex-1"}`}>
         <canvas
           ref={canvasRef}
           className="absolute inset-0 h-full w-full"
