@@ -674,9 +674,21 @@ type StarlitStageProps = {
   onModeChange: (mode: Mode) => void;
   hierarchy?: HierarchyResult | null;
   fullBleed?: boolean;
+  /** 翻开的收藏夹变化时上报 token，AI 伴读用它来定位「正在读」。 */
+  onReaderChange?: (token: string | null) => void;
+  /** 阅读器里点某一篇的「伴读」。 */
+  onCompanion?: (item: LibraryItem) => void;
 };
 
-export function StarlitStage({ library, mode, onModeChange, hierarchy, fullBleed = false }: StarlitStageProps) {
+export function StarlitStage({
+  library,
+  mode,
+  onModeChange,
+  hierarchy,
+  fullBleed = false,
+  onReaderChange,
+  onCompanion,
+}: StarlitStageProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const progressRef = useRef(0);
@@ -703,6 +715,17 @@ export function StarlitStage({ library, mode, onModeChange, hierarchy, fullBleed
   const readerFolder = reader ? library.folders.find((entry) => entry.urlToken === reader.token) ?? null : null;
   const readerItems = readerFolder ? itemsIn(library, readerFolder) : [];
   const readerIndex = readerFolder ? library.folders.findIndex((entry) => entry.urlToken === readerFolder.urlToken) : 0;
+
+  const onReaderChangeRef = useRef(onReaderChange);
+  useEffect(() => {
+    onReaderChangeRef.current = onReaderChange;
+  }, [onReaderChange]);
+
+  useEffect(() => {
+    onReaderChangeRef.current?.(reader?.token ?? null);
+  }, [reader]);
+
+  useEffect(() => () => onReaderChangeRef.current?.(null), []);
 
   function raiseToSea() {
     setReader(null);
@@ -1980,6 +2003,7 @@ export function StarlitStage({ library, mode, onModeChange, hierarchy, fullBleed
             hierarchy={hierarchy}
             onClose={closeReader}
             onRaise={raiseToSea}
+            onCompanion={onCompanion}
           />
         </div>
       ) : null}

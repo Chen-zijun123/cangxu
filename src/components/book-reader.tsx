@@ -115,6 +115,7 @@ type BookReaderProps = {
   hierarchy?: HierarchyResult | null;
   onClose: () => void;
   onRaise?: () => void;
+  onCompanion?: (item: LibraryItem) => void;
 };
 
 export function BookReader({
@@ -125,6 +126,7 @@ export function BookReader({
   hierarchy,
   onClose,
   onRaise,
+  onCompanion,
 }: BookReaderProps) {
   const [opened, setOpened] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -357,6 +359,16 @@ export function BookReader({
                   </div>
                   <span className={styles.entryLink}>
                     <ZhihuLink url={item.url} />
+                    {onCompanion ? (
+                      <button
+                        type="button"
+                        onClick={() => onCompanion(item)}
+                        title="把这篇里看不懂的段落贴给 AI 伴读"
+                        className="mt-1 block w-full text-right text-[10px] tracking-[0.08em] text-[var(--muted)] underline-offset-2 transition hover:text-[var(--ink)] hover:underline"
+                      >
+                        伴读
+                      </button>
+                    ) : null}
                   </span>
                 </article>
               ))

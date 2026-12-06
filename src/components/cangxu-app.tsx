@@ -2,16 +2,19 @@
 
 import { useState, type CSSProperties } from "react";
 
+import { AiCompanion } from "@/components/ai-companion";
 import { EntriesView } from "@/components/entries-view";
+import { TreeView } from "@/components/tree-view";
 import { SettingsMenu } from "@/components/settings-menu";
 import { StarlitStage } from "@/components/starlit-stage";
-import type { HierarchyResult, LibrarySnapshot } from "@/lib/types";
+import type { HierarchyResult, LibraryItem, LibrarySnapshot } from "@/lib/types";
 
-type Section = "folders" | "entries" | "graph";
+type Section = "folders" | "entries" | "tree" | "graph";
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "folders", label: "书架" },
   { id: "entries", label: "条目" },
+  { id: "tree", label: "层级结构" },
   { id: "graph", label: "书海" },
 ];
 
@@ -36,7 +39,14 @@ export function CangxuApp() {
   const [error, setError] = useState<string | null>(null);
   const [library, setLibrary] = useState<LibrarySnapshot | null>(null);
   const [hierarchy, setHierarchy] = useState<HierarchyResult | null>(null);
+  const [hierarchyError, setHierarchyError] = useState<string | null>(null);
   const [section, setSection] = useState<Section>("folders");
+  const [readerToken, setReaderToken] = useState<string | null>(null);
+  const [companionSeed, setCompanionSeed] = useState<{ itemId: string; at: number } | null>(null);
+
+  function openCompanion(item: LibraryItem) {
+    setCompanionSeed({ itemId: item.id, at: Date.now() });
+  }
 
   async function loadLibrary(source: "auto" | "fixture", refresh: boolean) {
     const params = new URLSearchParams();
@@ -55,9 +65,11 @@ export function CangxuApp() {
     const hierarchyResult = await readJson(await fetch(`/api/hierarchy${suffix}`, { cache: "no-store" }));
     if (!hierarchyResult.ok) {
       setHierarchy(null);
+      setHierarchyError(errorFrom(hierarchyResult.data, "层级没有整理出来。"));
       return;
     }
     setHierarchy(hierarchyResult.data as HierarchyResult);
+    setHierarchyError(null);
   }
 
   async function start(source: "auto" | "fixture") {
@@ -92,6 +104,7 @@ export function CangxuApp() {
     setStarted(false);
     setLibrary(null);
     setHierarchy(null);
+    setHierarchyError(null);
     setError(null);
   }
 
@@ -232,6 +245,8 @@ export function CangxuApp() {
             onModeChange={setSection}
             hierarchy={hierarchy}
             fullBleed
+            onReaderChange={setReaderToken}
+            onCompanion={openCompanion}
           />
         </div>
 
@@ -265,6 +280,8 @@ export function CangxuApp() {
             </button>
           ))}
         </nav>
+
+        <AiCompanion library={library} activeFolderToken={readerToken} seed={companionSeed} />
       </div>
     );
   }
@@ -287,7 +304,7 @@ export function CangxuApp() {
               </button>
               <div className="flex items-center gap-4">
                 <SettingsMenu
-                  browseSection={section === "folders" || section === "entries" ? section : null}
+                  browseSection={section === "folders" || section === "entries" || section === "tree" ? section : null}
                   onBrowse={setSection}
                   onClearKey={() => void clearKey()}
                 />
@@ -308,6 +325,8 @@ export function CangxuApp() {
                   onModeChange={setSection}
                   hierarchy={hierarchy}
                   fullBleed={immersive}
+                  onReaderChange={setReaderToken}
+                  onCompanion={openCompanion}
                 />
               ) : (
                 <>
@@ -318,7 +337,11 @@ export function CangxuApp() {
                     </p>
                   </div>
                   <div className="flex flex-1 flex-col">
-                    <EntriesView library={library} />
+                    {section === "tree" ? (
+                      <TreeView library={library} hierarchy={hierarchy} error={hierarchyError} />
+                    ) : (
+                      <EntriesView library={library} />
+                    )}
                   </div>
                 </>
               )}
@@ -326,6 +349,10 @@ export function CangxuApp() {
           </div>
         )}
       </div>
+
+      {started && library ? (
+        <AiCompanion library={library} activeFolderToken={readerToken} seed={companionSeed} />
+      ) : null}
     </div>
   );
 }

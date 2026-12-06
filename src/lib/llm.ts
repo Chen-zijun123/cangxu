@@ -1,5 +1,14 @@
 import "server-only";
 
+import {
+  actionLabel,
+  buildFallbackReply,
+  readModelReply,
+  type CompanionAction,
+  type CompanionContext,
+  type CompanionReply,
+  type CompanionTurn,
+} from "@/lib/companion";
 import { acceptLlmTopics, buildHierarchy } from "@/lib/hierarchy";
 import type { HierarchyResult, LibrarySnapshot } from "@/lib/types";
 
@@ -255,4 +264,93 @@ export async function generateGraphSketch(snapshot: LibrarySnapshot, template = 
   const graph = readGenerated(result.parsed);
   if (!graph || graph.nodes.length < 2) return { label: "模型结果不能用，未生成", graph: null };
   return { label: result.label, graph: { nodes: graph.nodes, edges: graph.edges } };
+}
+
+/* -------------------------------------------------------------------------- */
+/* AI 伴读：把读者贴进来的一段话讲明白                                         */
+/* -------------------------------------------------------------------------- */
+
+const COMPANION_PASSAGE_CAP = 4000;
+
+const COMPANION_SYSTEM = [
+  "你是「藏序」里的 AI 伴读，只做一件事：帮读者看懂他贴过来的一段文章。",
+  "默认用中文回答；原文是英文时先给中文解释，关键原词保留英文。",
+  "只输出一个 JSON 对象，不要包裹代码块，不要输出 JSON 之外的任何字：",
+  '{"oneLine":"一句话说这段在讲什么","blocks":[{"label":"小标题","text":"解释正文"}],"terms":[{"term":"词","note":"一句释义"}],"followUps":["可继续追问的短问题"]}',
+  "硬性要求：",
+  "1. oneLine 是一句大白话，直接给结论，不复述原文，不超过 60 字。",
+  "2. blocks 给 2 到 4 个。先拆句子或层次（谁修饰谁、前后是什么关系），再补必要的背景，最后给一句「你怎么记住它」。text 里可以用换行分段，但不要把原文整段抄回来。",
+  "3. terms 给 0 到 3 个，只挑读者真的会卡住的词，note 不超过 40 字。",
+  "4. followUps 给 2 到 3 个，每个不超过 18 字，是读者会紧接着问的问题，不要写成「还想了解什么」。",
+  "5. 这段脱离上下文判断不了时，直说缺哪一句原文；不要编造作者观点、数据或出处。",
+  "6. 不要写「作为一个 AI」「希望这对你有帮助」这类客套话。",
+].join("\n");
+
+export async function explainPassage(input: {
+  passage: string;
+  question: string;
+  action: CompanionAction;
+  context: CompanionContext;
+  history: CompanionTurn[];
+}): Promise<{ label: string; source: "llm" | "fallback"; reply: CompanionReply }> {
+  const fallback = buildFallbackReply(input.passage, input.question, input.action, input.context);
+  const env = llmEnv();
+  if (!env) return { label: "没接模型，先用本地拆句", source: "fallback", reply: fallback };
+
+  const body = {
+    model: env.model,
+    response_format: { type: "json_object" },
+    temperature: 0.35,
+    messages: [
+      { role: "system", content: COMPANION_SYSTEM },
+      {
+        role: "user",
+        content: JSON.stringify({
+          action: actionLabel(input.action),
+          question: input.question.slice(0, 300),
+          passage: input.passage.slice(0, COMPANION_PASSAGE_CAP),
+          reading: {
+            folder: input.context.folder?.slice(0, 60) ?? "",
+            title: input.context.title?.slice(0, 120) ?? "",
+            summary: input.context.summary?.slice(0, 300) ?? "",
+          },
+          history: input.history.slice(-4).map((turn) => ({
+            role: turn.role,
+            content: turn.content.slice(0, 400),
+          })),
+        }),
+      },
+    ],
+  };
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint(env.base), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    return { label: "模型没答上来，先用本地拆句", source: "fallback", reply: fallback };
+  }
+
+  if (!response.ok) {
+    return { label: "模型调用失败，先用本地拆句", source: "fallback", reply: fallback };
+  }
+
+  try {
+    const json = (await response.json()) as { choices?: { message?: { content?: unknown } }[] };
+    const content = json.choices?.[0]?.message?.content;
+    const parsed = typeof content === "string" ? JSON.parse(content) : content;
+    const reply = readModelReply(parsed);
+    if (!reply) return { label: "模型结果不能用，先用本地拆句", source: "fallback", reply: fallback };
+    return { label: "已接模型", source: "llm", reply };
+  } catch {
+    return { label: "模型结果不能用，先用本地拆句", source: "fallback", reply: fallback };
+  }
 }

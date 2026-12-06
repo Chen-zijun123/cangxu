@@ -28,8 +28,8 @@ function setAppearance(mode: Appearance) {
 }
 
 type SettingsMenuProps = {
-  browseSection?: "folders" | "entries" | null;
-  onBrowse?: (section: "folders" | "entries") => void;
+  browseSection?: "folders" | "entries" | "tree" | null;
+  onBrowse?: (section: "folders" | "entries" | "tree") => void;
   onClearKey?: () => void;
   browseHint?: string;
 };
@@ -86,7 +86,7 @@ export function SettingsMenu({ browseSection = null, onBrowse, onClearKey, brows
             {onBrowse && (
               <div className="mt-4">
                 <p className="text-xs text-[var(--muted)]">浏览</p>
-                <div className="mt-2 flex gap-2">
+                <div className="mt-2 flex flex-wrap gap-2">
                   <button
                     type="button"
                     className="pill flex-1"
@@ -108,6 +108,17 @@ export function SettingsMenu({ browseSection = null, onBrowse, onClearKey, brows
                     }}
                   >
                     条目
+                  </button>
+                  <button
+                    type="button"
+                    className="pill flex-1"
+                    aria-pressed={browseSection === "tree"}
+                    onClick={() => {
+                      onBrowse("tree");
+                      close();
+                    }}
+                  >
+                    层级结构
                   </button>
                 </div>
                 {browseHint ? <p className="mt-2 text-[11px] leading-5 text-[var(--muted)]">{browseHint}</p> : null}
