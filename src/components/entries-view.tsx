@@ -1,0 +1,140 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
+import { formatShanghai } from "@/lib/time";
+import type { LibraryItem, LibrarySnapshot } from "@/lib/types";
+
+type SortField = "created" | "fav";
+type SortDir = "asc" | "desc";
+
+function firstSentence(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  const cut = trimmed.split(/[。！？]/)[0]?.trim() ?? trimmed;
+  return cut;
+}
+
+function favKey(item: LibraryItem): number | null {
+  const times = item.memberships.map((membership) => membership.favTime).filter((time): time is number => time != null);
+  if (times.length === 0) return null;
+  return Math.min(...times);
+}
+
+export function EntriesView({ library }: { library: LibrarySnapshot }) {
+  const [field, setField] = useState<SortField>("created");
+  const [dir, setDir] = useState<SortDir>("desc");
+  const [sentences, setSentences] = useState<Record<string, { label: string; sentence: string | null }>>({});
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string>("");
+
+  const folderName = (token: string, fallback: string) =>
+    library.folders.find((folder) => folder.urlToken === token)?.displayName ?? fallback;
+
+  const rows = useMemo(() => {
+    const copy = [...library.items];
+    copy.sort((a, b) => {
+      const left = field === "created" ? a.createdAt : favKey(a);
+      const right = field === "created" ? b.createdAt : favKey(b);
+      if (left == null && right == null) return a.title.localeCompare(b.title, "zh");
+      if (left == null) return 1;
+      if (right == null) return -1;
+      return dir === "asc" ? left - right : right - left;
+    });
+    return copy;
+  }, [library.items, field, dir]);
+
+  async function summarize(item: LibraryItem) {
+    setPendingId(item.id);
+    try {
+      const response = await fetch("/api/summary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: item.title, summary: item.summary }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { label?: string; sentence?: string | null; error?: string };
+      setSentences((current) => ({
+        ...current,
+        [item.id]: {
+          label: response.ok ? data.label || "未调用模型" : data.error || "没有生成摘要。",
+          sentence: data.sentence ?? null,
+        },
+      }));
+    } catch {
+      setSentences((current) => ({ ...current, [item.id]: { label: "没有生成摘要。", sentence: null } }));
+    } finally {
+      setPendingId(null);
+    }
+  }
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-[var(--muted)]">排序</span>
+        <button type="button" className="pill" aria-pressed={field === "created"} onClick={() => setField("created")}>
+          发布时间
+        </button>
+        <button type="button" className="pill" aria-pressed={field === "fav"} onClick={() => setField("fav")}>
+          收藏时间
+        </button>
+        <button type="button" className="pill" aria-pressed={dir === "asc"} onClick={() => setDir("asc")}>
+          升序
+        </button>
+        <button type="button" className="pill" aria-pressed={dir === "desc"} onClick={() => setDir("desc")}>
+          降序
+        </button>
+        {!library.llmConfigured && <span className="text-xs text-[var(--muted)]">未调用模型</span>}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] border-collapse text-sm">
+          <thead className="text-left text-xs text-[var(--muted)]">
+            <tr className="row-line">
+              <th className="w-14 py-2 font-normal">序列</th>
+              <th className="py-2 font-normal">标题</th>
+              <th className="w-56 py-2 font-normal">属性 / 标签</th>
+              <th className="w-44 py-2 font-normal">时间</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((item, index) => {
+              const generated = sentences[item.id];
+              const line = generated?.sentence || firstSentence(item.summary);
+              const time = field === "created" ? item.createdAt : favKey(item);
+              return (
+                <tr key={item.id} className="row-line align-top" onClick={() => setSelectedId(item.id)}>
+                  <td className="py-2.5 text-[var(--muted)]">{index + 1}</td>
+                  <td className="max-w-[28rem] py-2.5 pr-4">
+                    <p className="clip font-medium">{item.title}</p>
+                    {line && <p className="clip text-[var(--muted)]">{line}</p>}
+                    {selectedId === item.id && (
+                      <button
+                        type="button"
+                        className="mt-1 text-xs text-[var(--muted)] underline-offset-2 hover:underline"
+                        disabled={pendingId === item.id}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void summarize(item);
+                        }}
+                      >
+                        {pendingId === item.id ? "正在生成…" : "生成一句摘要"}
+                      </button>
+                    )}
+                    {generated && <span className="ml-2 text-xs text-[var(--muted)]">{generated.label}</span>}
+                  </td>
+                  <td className="py-3 pr-3 text-xs text-[var(--muted)]">
+                    <p className="clip">{item.contentTypeLabel}</p>
+                    <p className="clip">{item.memberships.map((membership) => folderName(membership.folderToken, membership.folderTitle)).join(" · ")}</p>
+                  </td>
+                  <td className="py-3 text-xs text-[var(--muted)]">
+                    {field === "created" ? "发表" : "收藏"} {formatShanghai(time)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {rows.length === 0 && <p className="py-6 text-sm text-[var(--muted)]">没有条目。</p>}
+    </div>
+  );
+}

@@ -126,3 +126,43 @@ export async function structureHierarchy(snapshot: LibrarySnapshot): Promise<Hie
   if (!accepted) return { ...fallback, label: "模型结果不能用，已改用规则结构" };
   return accepted;
 }
+
+export async function summarizeOne(title: string, excerpt: string): Promise<{ label: string; sentence: string | null }> {
+  const env = llmEnv();
+  if (!env) return { label: "未调用模型", sentence: null };
+  try {
+    const response = await fetch(endpoint(env.base), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: env.model,
+        response_format: { type: "json_object" },
+        temperature: 0.2,
+        messages: [
+          {
+            role: "system",
+            content: "只用一句中文概括这条收藏。输出 JSON 对象 {\"sentence\":\"...\"}。不要写密钥，不要写成多句。",
+          },
+          { role: "user", content: JSON.stringify({ title: title.slice(0, 200), excerpt: excerpt.slice(0, 500) }) },
+        ],
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) return { label: "模型调用失败，未生成摘要", sentence: null };
+    const json = (await response.json()) as { choices?: { message?: { content?: unknown } }[] };
+    const content = json.choices?.[0]?.message?.content;
+    const parsed = typeof content === "string" ? JSON.parse(content) : content;
+    const sentence =
+      parsed && typeof parsed === "object" && typeof (parsed as { sentence?: unknown }).sentence === "string"
+        ? (parsed as { sentence: string }).sentence.trim()
+        : "";
+    if (!sentence) return { label: "模型结果不能用，未生成摘要", sentence: null };
+    return { label: "已调用模型", sentence };
+  } catch {
+    return { label: "模型调用失败，未生成摘要", sentence: null };
+  }
+}

@@ -2,6 +2,7 @@ import "server-only";
 
 import { buildSnapshot } from "@/lib/library";
 import { isLlmConfigured } from "@/lib/llm";
+import { secretCacheKey } from "@/lib/session";
 import type { LibrarySnapshot } from "@/lib/types";
 import { fetchFavlistContentsPage, fetchFavlistPage, fetchRecentCollections, ZhihuError } from "@/lib/zhihu/client";
 import { readFixtureCollections, readFixtureContents, readFixtureFavlists } from "@/lib/zhihu/fixtures";
@@ -81,18 +82,21 @@ async function loadLive(secret: string): Promise<LibrarySnapshot> {
   });
 }
 
-export async function loadLibrary(): Promise<LibrarySnapshot> {
-  const secret = process.env.ZHIHU_ACCESS_SECRET?.trim() ?? "";
-  if (!secret) return loadFixture();
-  return loadLive(secret);
-}
-
-let memory: { at: number; snapshot: LibrarySnapshot } | null = null;
+const memory = new Map<string, { at: number; snapshot: LibrarySnapshot }>();
 const TTL_MS = 60_000;
 
-export async function getLibrary(force: boolean): Promise<LibrarySnapshot> {
-  if (!force && memory && Date.now() - memory.at < TTL_MS) return memory.snapshot;
-  const snapshot = await loadLibrary();
-  memory = { at: Date.now(), snapshot };
+export async function getLibrary(
+  force: boolean,
+  options?: { fixture?: boolean; secret?: string },
+): Promise<LibrarySnapshot> {
+  if (options?.fixture) return loadFixture();
+  const secret = options?.secret?.trim() ?? "";
+  if (!secret) return loadFixture();
+  const key = secretCacheKey(secret);
+  const hit = memory.get(key);
+  if (!force && hit && Date.now() - hit.at < TTL_MS) return hit.snapshot;
+  const snapshot = await loadLive(secret);
+  if (memory.size > 8) memory.clear();
+  memory.set(key, { at: Date.now(), snapshot });
   return snapshot;
 }
