@@ -1,0 +1,128 @@
+import "server-only";
+
+import { acceptLlmTopics, buildHierarchy } from "@/lib/hierarchy";
+import type { HierarchyResult, LibrarySnapshot } from "@/lib/types";
+
+const ITEM_CAP = 120;
+const SUMMARY_CAP = 180;
+
+function llmEnv(): { base: string; key: string; model: string } | null {
+  const base = process.env.LLM_BASE_URL?.trim() ?? "";
+  const key = process.env.LLM_API_KEY?.trim() ?? "";
+  const model = process.env.LLM_MODEL?.trim() ?? "";
+  if (!base || !key || !model) return null;
+  return { base, key, model };
+}
+
+export function isLlmConfigured(): boolean {
+  return llmEnv() !== null;
+}
+
+function endpoint(base: string): string {
+  const trimmed = base.replace(/\/+$/, "");
+  if (trimmed.endsWith("/chat/completions")) return trimmed;
+  return `${trimmed}/chat/completions`;
+}
+
+function compact(snapshot: LibrarySnapshot) {
+  return {
+    rules: [
+      "主题彼此并列，不要做成从小学到大学的一条总树。",
+      "不要使用收藏时间。时间线是另一个视图。",
+      "同名收藏夹已经按 urlToken 分开，不要合并。空的写作夹 979538075 不要当成有内容的一步。",
+      "学业与语言若排递进，顺序是专四应试、一般写作 944722813、语言学理论。胡壮麟笔记留在默认夹，不要并进写作链。",
+      "转专业和考研只是相邻，不要写成先转专业再考研。",
+      "哲学只在夹内排阅读阶梯：通识地图、过渡到康德、再深挖先验和超验。旁支放 asideItemIds。",
+      "生活技能并列。我的收藏、我的收藏夹、积累不要当成主题。",
+      "itemId 必须使用输入里的 id。",
+    ],
+    folders: snapshot.folders.map((folder) => ({
+      urlToken: folder.urlToken,
+      title: folder.title,
+      description: folder.description,
+      empty: folder.empty,
+      duplicateTitle: folder.duplicateTitle,
+      nameMismatch: folder.nameFlag.flagged,
+    })),
+    items: snapshot.items.slice(0, ITEM_CAP).map((item) => ({
+      id: item.id,
+      title: item.title,
+      summary: item.summary.slice(0, SUMMARY_CAP),
+      folderTokens: item.memberships.map((membership) => membership.folderToken),
+    })),
+  };
+}
+
+export async function structureHierarchy(snapshot: LibrarySnapshot): Promise<HierarchyResult> {
+  const fallback = buildHierarchy(snapshot);
+  const env = llmEnv();
+  if (!env) return fallback;
+  if (snapshot.items.length > ITEM_CAP) {
+    return {
+      ...fallback,
+      label: "未调用模型",
+    };
+  }
+
+  const body = {
+    model: env.model,
+    response_format: { type: "json_object" },
+    temperature: 0.2,
+    messages: [
+      {
+        role: "system",
+        content:
+          "你只输出 JSON 对象，帮助把收藏条目分成并列主题，并在每个主题里排一条逻辑链。不要输出密钥，不要编造输入里没有的 id。",
+      },
+      {
+        role: "user",
+        content: JSON.stringify({
+          schema: {
+            topics: [
+              {
+                title: "主题名",
+                summary: "这一组在说什么",
+                chain: [{ itemId: "id", stage: "这一步在说什么", note: "为什么放在这里" }],
+                asideItemIds: ["id"],
+              },
+            ],
+          },
+          catalog: compact(snapshot),
+        }),
+      },
+    ],
+  };
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint(env.base), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(25_000),
+    });
+  } catch {
+    return { ...fallback, label: "模型调用失败，已改用规则结构" };
+  }
+
+  if (!response.ok) {
+    return { ...fallback, label: "模型调用失败，已改用规则结构" };
+  }
+
+  let parsed: unknown;
+  try {
+    const json = (await response.json()) as { choices?: { message?: { content?: unknown } }[] };
+    const content = json.choices?.[0]?.message?.content;
+    parsed = typeof content === "string" ? JSON.parse(content) : content;
+  } catch {
+    return { ...fallback, label: "模型结果不能用，已改用规则结构" };
+  }
+
+  const accepted = acceptLlmTopics(snapshot, parsed);
+  if (!accepted) return { ...fallback, label: "模型结果不能用，已改用规则结构" };
+  return accepted;
+}
